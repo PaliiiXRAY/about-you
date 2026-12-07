@@ -1,19 +1,19 @@
-# About You — The Unfillable Gap (9:16 Reel)
+# About You — The Unfillable Gap (9:16 120fps GPU Reel)
 
-A procedural **1080×1920 (9:16), 60fps** Three.js / WebGL music-video Reel featuring solid black shadow silhouettes separated by a wide, quiet twilight gap, synced to beat-matched audio and timed lower-third lyric captions.
+A GPU-accelerated **1080×1920 (9:16), 120fps** procedural music-video Reel rendered on an **NVIDIA RTX 3050 Laptop GPU (4GB VRAM)** using **ModernGL / OpenGL shaders** and **FFmpeg `h264_nvenc`** hardware encoding.
 
-## Project Structure
+## Key Features
 
-- `renderer/index.html` & `renderer/scene.js` — Three.js / WebGL twilight gradient shader, volumetric mist ribbons, solid black shadow silhouettes (seated girl on left cliff, standing guy on right cliff), 60-second camera pull-back choreography, filmic bloom/halation/grain post-processing, and vocal-synced lower-third lyric captions.
-- `audio/build_reel_60s.py` — Creates a beat-matched 60.0s WAV cut (`audio/reel_60s.wav`) and 60fps DSP envelope/vocal-profile JSON (`audio/analysis_60s.json`).
-- `audio/synth_track.py` — Standalone procedural dreamy shoegaze synthesizer & DSP analyzer (`audio/track.wav`, `audio/analysis.json`).
-- `render_video.py` — Deterministic Playwright + headless Chromium frame stepper piping frames into `ffmpeg-static` to produce `output/about_you_reel.mp4`.
-- `output/about_you_reel.mp4` — Final 1080×1920 @ 60fps H.264/AAC Reel (`60.00s`).
+- **100% GPU Rendering & NVENC Streaming** (`gpu_render.py`): Renders HDR twilight galaxy/nebula sky, multi-depth parallax mist, 220 opening sparkles, 11 diagonal shooting stars, 3D perspective chasm grid, 42 floating wireframe dimensional polyhedra, solid black shadow silhouettes, crimson red string with traveling spark, separable HDR bloom, 35mm film grain, and GPU-blurred Alight Motion–style kinetic typography directly on the RTX 3050, piping raw RGB24 frames straight into `h264_nvenc` (`-preset p5 -rc vbr -cq 19 -pix_fmt yuv420p`) within ~1.2 GB VRAM.
+- **Continuous 60s Camera & Red-Light Tracking Shot**: Starts behind the girl's shoulder (`0:00–0:08` drone orbit), pulls smoothly across the dimensional chasm (`0:10–0:44`), and sweeps back behind her shoulder at `0:45` to track the glowing red spark across the gap to the guy silhouette on the opposite cliff (`0:45–0:59`).
+- **Multi-Font Alight Motion Lyrics**: Pre-rasterizes variable-weight open-source `.ttf` fonts from `fonts/` (`Playfair Display`, `Cormorant Garamond Italic`, `Montserrat`, `Plus Jakarta Sans`, `Bebas Neue`) with per-line positions, tilts, glows/shadows, and eased `In / In-Between / Out` keyframes.
 
-## Re-rendering Locally
+## Usage
 
 ```bash
+pip install moderngl numpy scipy pillow
 npm install
-python render_video.py --preview   # Render 6 keyframe PNGs
-python render_video.py             # Render all 3,600 frames and mux MP4
+python gpu_render.py --preview        # Render 9 keyframe PNGs
+python gpu_render.py --test-seconds 5 # Benchmark 5s @ 120fps + GPU/CPU telemetry
+python gpu_render.py                  # Render all 7,200 frames -> output/about_you_reel.mp4
 ```

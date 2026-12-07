@@ -1,7 +1,9 @@
 node_modules/
 audio/uploaded_full.wav
+output/*.mp4
 output/preview_*.png
+output/gpu_preview_*.png
 output/verify_*.png
-output/ffmpeg.log
+output/ffmpeg*.log
 __pycache__/
 *.pyc

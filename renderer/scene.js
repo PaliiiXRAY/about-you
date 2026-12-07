@@ -27,14 +27,51 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
-function easeInOutSine(t) {
+// Alight Motion style cubic-bezier approximations
+function easeOutQuart(t) {
   t = clamp(t, 0, 1);
-  return -(Math.cos(Math.PI * t) - 1) / 2;
+  return 1 - Math.pow(1 - t, 4);
 }
 
-function easeInOutCubic(t) {
+function easeInCubic(t) {
   t = clamp(t, 0, 1);
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  return t * t * t;
+}
+
+// Smooth time-indexed Catmull-Rom interpolation for cinematic drone camera path
+function evalTimedSpline(keyframes, t) {
+  if (t <= keyframes[0].t) return keyframes[0].v.clone();
+  const last = keyframes[keyframes.length - 1];
+  if (t >= last.t) return last.v.clone();
+
+  let i = 0;
+  while (i < keyframes.length - 2 && t > keyframes[i + 1].t) i++;
+
+  const k0 = keyframes[Math.max(0, i - 1)];
+  const k1 = keyframes[i];
+  const k2 = keyframes[i + 1];
+  const k3 = keyframes[Math.min(keyframes.length - 1, i + 2)];
+
+  const dt = Math.max(1e-5, k2.t - k1.t);
+  const u = clamp((t - k1.t) / dt, 0, 1);
+  const u2 = u * u;
+  const u3 = u2 * u;
+
+  // Catmull-Rom with centripetal-like 0.5 tension
+  const res = new THREE.Vector3();
+  for (const ax of ['x', 'y', 'z']) {
+    const p0 = k0.v[ax];
+    const p1 = k1.v[ax];
+    const p2 = k2.v[ax];
+    const p3 = k3.v[ax];
+    res[ax] =
+      0.5 *
+      (2 * p1 +
+        (-p0 + p2) * u +
+        (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 +
+        (-p0 + 3 * p1 - 3 * p2 + p3) * u3);
+  }
+  return res;
 }
 
 // --- Load 60s Audio Analysis JSON ---
@@ -80,13 +117,13 @@ renderer.toneMapping = THREE.NoToneMapping;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x030510);
-scene.fog = new THREE.FogExp2(0x070918, 0.0075);
+scene.background = new THREE.Color(0x02040e);
+scene.fog = new THREE.FogExp2(0x060716, 0.0068);
 
 const camera = new THREE.PerspectiveCamera(44, WIDTH / HEIGHT, 0.1, 360);
 
-// --- 1. Soft Moody Twilight Gradient & Misty Horizon Backdrop (Clean Gap) ---
-const skyGeo = new THREE.PlaneGeometry(440, 340, 1, 1);
+// --- 1. Cosmic Twilight Sky + Violet/Indigo Galaxy Nebula + Misty Horizon ---
+const skyGeo = new THREE.PlaneGeometry(460, 350, 1, 1);
 const skyMat = new THREE.ShaderMaterial({
   depthWrite: false,
   uniforms: {
@@ -125,9 +162,9 @@ const skyMat = new THREE.ShaderMaterial({
     float fbm(vec2 p) {
       float v = 0.0;
       float amp = 0.5;
-      for (int i = 0; i < 4; i++) {
+      for (int i = 0; i < 5; i++) {
         v += amp * noise(p);
-        p *= 2.03;
+        p *= 2.04;
         amp *= 0.5;
       }
       return v;
@@ -136,39 +173,54 @@ const skyMat = new THREE.ShaderMaterial({
     void main() {
       vec2 uv = vUv;
 
-      // Soft twilight palette evolving gently across 60s
-      vec3 zenith = vec3(0.010, 0.016, 0.052);
-      vec3 twilightBlue = mix(vec3(0.036, 0.050, 0.135), vec3(0.055, 0.045, 0.145), uPhaseShift);
-      vec3 mutedLavender = mix(vec3(0.145, 0.125, 0.285), vec3(0.220, 0.140, 0.305), uPhaseShift);
-      vec3 horizonRose = mix(vec3(0.46, 0.25, 0.38), vec3(0.68, 0.34, 0.48), uWarmth);
-      vec3 warmMist = vec3(0.82, 0.52, 0.62);
-      vec3 abyss = vec3(0.014, 0.016, 0.044);
+      // Deep midnight cosmic palette -> dusty violet/indigo -> soft rose horizon -> deep void
+      vec3 zenith = vec3(0.007, 0.011, 0.042);
+      vec3 twilightBlue = mix(vec3(0.028, 0.040, 0.122), vec3(0.045, 0.038, 0.135), uPhaseShift);
+      vec3 mutedLavender = mix(vec3(0.135, 0.115, 0.275), vec3(0.205, 0.135, 0.295), uPhaseShift);
+      vec3 horizonRose = mix(vec3(0.42, 0.23, 0.36), vec3(0.64, 0.32, 0.46), uWarmth);
+      vec3 warmMist = vec3(0.80, 0.49, 0.60);
+      vec3 abyss = vec3(0.010, 0.012, 0.038);
 
       float hY = 0.504;
       float dy = uv.y - hY;
 
-      vec3 col = mix(twilightBlue, zenith, smoothstep(0.018, 0.24, dy));
-      float lavBand = exp(-pow((dy - 0.025) / 0.065, 2.0));
-      col = mix(col, mutedLavender, lavBand * 0.72);
+      vec3 col = mix(twilightBlue, zenith, smoothstep(0.018, 0.26, dy));
+      float lavBand = exp(-pow((dy - 0.025) / 0.068, 2.0));
+      col = mix(col, mutedLavender, lavBand * 0.70);
 
-      // Soft, restrained horizon glow (never clipping to harsh white)
+      // Subtle diagonal violet/indigo galaxy nebula band across the sky & deep void
+      vec2 galCoord = vec2((uv.x - 0.48) * 1.4, (uv.y - 0.58) * 1.6);
+      float angle = 0.42;
+      vec2 rGal = vec2(
+        galCoord.x * cos(angle) - galCoord.y * sin(angle),
+        galCoord.x * sin(angle) + galCoord.y * cos(angle)
+      );
+      float galBand = exp(-pow(rGal.y / 0.14, 2.0));
+      float galNeb = fbm(rGal * 4.2 + vec2(uTime * 0.004, 1.3));
+      float galDetail = fbm(rGal * 9.5 - vec2(uTime * 0.006, 2.9));
+      float galMask = galBand * smoothstep(-0.35, 0.25, uv.y - 0.32);
+      col += vec3(0.18, 0.12, 0.34) * galNeb * galMask * 0.48;
+      col += vec3(0.42, 0.22, 0.44) * pow(galDetail, 1.6) * galMask * 0.26;
+
+      // Soft horizon glow behind the gap
       float cx = (uv.x - 0.5) * 1.35;
-      float coreBand = exp(-pow(dy / 0.018, 2.0)) * exp(-cx * cx * 1.15);
-      float wideGlow = exp(-pow(dy / 0.055, 2.0)) * 0.38;
-      float audioMod = 1.0 + uAudioGlow * 0.22;
+      float coreBand = exp(-pow(dy / 0.017, 2.0)) * exp(-cx * cx * 1.15);
+      float wideGlow = exp(-pow(dy / 0.055, 2.0)) * 0.34;
+      float audioMod = 1.0 + uAudioGlow * 0.20;
 
       col += horizonRose * wideGlow * audioMod;
-      col += warmMist * coreBand * (0.34 + uWarmth * 0.18) * audioMod;
+      col += warmMist * coreBand * (0.30 + uWarmth * 0.16) * audioMod;
 
-      // Silky slow-drifting nocturnal mist across the horizon & chasm
+      // Silky slow-drifting nocturnal mist
       float mist1 = fbm(vec2(uv.x * 4.2 + uTime * 0.012, uv.y * 7.5 - uTime * 0.005));
       float mist2 = fbm(vec2(uv.x * 7.0 - uTime * 0.015, uv.y * 11.0 + 2.7));
-      float mistMask = exp(-pow(dy / 0.085, 2.0));
-      col += vec3(0.18, 0.14, 0.32) * mist1 * mistMask * 0.36;
-      col += vec3(0.44, 0.24, 0.38) * mist2 * mistMask * (0.14 + uWarmth * 0.10);
+      float mistMask = exp(-pow(dy / 0.088, 2.0));
+      col += vec3(0.17, 0.13, 0.31) * mist1 * mistMask * 0.32;
+      col += vec3(0.40, 0.22, 0.36) * mist2 * mistMask * (0.12 + uWarmth * 0.09);
 
-      // Deep quiet twilight abyss below the cliffs
-      col = mix(col, abyss, smoothstep(-0.008, -0.075, dy));
+      // Deep quiet cosmic void below the cliffs with faint violet galaxy whisper
+      vec3 voidCol = abyss + vec3(0.035, 0.022, 0.075) * galNeb * 0.55;
+      col = mix(col, voidCol, smoothstep(-0.008, -0.080, dy));
 
       gl_FragColor = vec4(col, 1.0);
     }
@@ -178,10 +230,7 @@ const skyMesh = new THREE.Mesh(skyGeo, skyMat);
 skyMesh.position.set(0, 1.0, -115);
 scene.add(skyMesh);
 
-// --- 2. Soft Organic Horizon Layer (pure gradient mist, no hard polygon wedges) ---
-// Kept intentionally clean so the gap feels vast, quiet, and uninterrupted.
-
-// --- 3. Soft Drifting Mist Ribbons in the Quiet Gap ---
+// --- 2. Multi-Depth Parallax Mist Layers (Background, Gap, Foreground) ---
 const fogPlanes = [];
 const fogPlaneProto = new THREE.ShaderMaterial({
   transparent: true,
@@ -191,7 +240,8 @@ const fogPlaneProto = new THREE.ShaderMaterial({
     uTime: { value: 0 },
     uColorA: { value: new THREE.Color(0x3a2e68) },
     uColorB: { value: new THREE.Color(0x9e5478) },
-    uAlpha: { value: 0.055 },
+    uAlpha: { value: 0.05 },
+    uSpeed: { value: 0.03 },
     uSeed: { value: 0 },
   },
   vertexShader: /* glsl */ `
@@ -207,6 +257,7 @@ const fogPlaneProto = new THREE.ShaderMaterial({
     uniform vec3 uColorA;
     uniform vec3 uColorB;
     uniform float uAlpha;
+    uniform float uSpeed;
     uniform float uSeed;
 
     float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
@@ -218,10 +269,10 @@ const fogPlaneProto = new THREE.ShaderMaterial({
                  mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
     }
     void main() {
-      float n = noise(vec2(vUv.x * 3.8 + uTime * 0.032 + uSeed, vUv.y * 2.8));
-      float n2 = noise(vec2(vUv.x * 6.5 - uTime * 0.022, vUv.y * 4.5 + uSeed));
+      float n = noise(vec2(vUv.x * 3.8 + uTime * uSpeed + uSeed, vUv.y * 2.8));
+      float n2 = noise(vec2(vUv.x * 6.5 - uTime * (uSpeed * 0.7), vUv.y * 4.5 + uSeed));
       vec2 c = (vUv - 0.5) * 2.0;
-      float radial = smoothstep(1.0, 0.16, length(c));
+      float radial = smoothstep(1.0, 0.15, length(c));
       float d = (n * 0.6 + n2 * 0.4) * radial * radial;
       vec3 col = mix(uColorA, uColorB, smoothstep(0.3, 0.8, n2));
       gl_FragColor = vec4(col, d * uAlpha);
@@ -230,20 +281,25 @@ const fogPlaneProto = new THREE.ShaderMaterial({
 });
 
 for (const cfg of [
-  { z: -48, y: -2.0, w: 150, h: 20, alpha: 0.075, seed: 1.4 },
-  { z: -24, y: -4.4, w: 115, h: 16, alpha: 0.060, seed: 5.2 },
-  { z: -8, y: -6.5, w: 90, h: 14, alpha: 0.045, seed: 9.1 },
+  { z: -52, y: -1.8, w: 165, h: 22, alpha: 0.070, speed: 0.018, seed: 1.4, colA: 0x3b2c6b, colB: 0x995276 },
+  { z: -26, y: -4.2, w: 120, h: 16, alpha: 0.055, speed: 0.028, seed: 5.2, colA: 0x32285c, colB: 0x86486e },
+  { z: -9,  y: -6.2, w: 92,  h: 14, alpha: 0.042, speed: 0.040, seed: 9.1, colA: 0x2b2454, colB: 0x734268 },
+  // Subtle foreground parallax mist drifting faster past the camera during orbit & zoom-out
+  { z: 4.0, y: -1.2, w: 38,  h: 7.5, alpha: 0.038, speed: 0.065, seed: 13.7, colA: 0x4c3a78, colB: 0xb06b8e },
 ]) {
   const mat = fogPlaneProto.clone();
   mat.uniforms.uAlpha.value = cfg.alpha;
+  mat.uniforms.uSpeed.value = cfg.speed;
   mat.uniforms.uSeed.value = cfg.seed;
+  mat.uniforms.uColorA.value = new THREE.Color(cfg.colA);
+  mat.uniforms.uColorB.value = new THREE.Color(cfg.colB);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(cfg.w, cfg.h), mat);
   mesh.position.set(0, cfg.y, cfg.z);
   scene.add(mesh);
   fogPlanes.push(mesh);
 }
 
-// --- 4. Solid Black Shadow Cliff Platforms ---
+// --- 3. Solid Black Shadow Cliff Platforms ---
 const BLACK_SILHOUETTE_MAT = new THREE.MeshBasicMaterial({ color: 0x020206 });
 
 function createCliffPlatform(side) {
@@ -278,7 +334,7 @@ function createCliffPlatform(side) {
 scene.add(createCliffPlatform(-1));
 scene.add(createCliffPlatform(+1));
 
-// --- 5. Solid Black Shadow Silhouettes: Seated Girl (Left) & Standing Guy (Right) ---
+// --- 4. Solid Black Shadow Silhouettes: Seated Girl (Left) & Standing Guy (Right) ---
 function createSeatedGirlSilhouette() {
   const root = new THREE.Group();
   root.position.set(-9.12, 0.0, 0.15);
@@ -305,7 +361,6 @@ function createSeatedGirlSilhouette() {
   head.position.set(0.04, 0.72, 0);
   torsoGroup.add(head);
 
-  // Soft curved hair locks swaying gently in the twilight breeze
   const hairStrands = [];
   for (let i = 0; i < 9; i++) {
     const strandRoot = new THREE.Group();
@@ -395,60 +450,83 @@ const guy = createStandingGuySilhouette();
 scene.add(girl.root);
 scene.add(guy.root);
 
-// --- 6. Quiet Nocturnal Sky Stars & Sparse Whisper Dust ---
-function createMinimalAtmosphere() {
+// --- 5. Subtle Cosmic Stars & Faint Galaxy Dust ---
+function createCosmicAtmosphere() {
   const rng = mulberry32(4242);
 
-  // Sparse high-sky stars (quiet nocturnal atmosphere)
-  const starCount = 240;
+  // Twinkling pinpoints in upper sky + faint deep-void cosmic stars
+  const starCount = 540;
   const starPos = new Float32Array(starCount * 3);
-  const starSeed = new Float32Array(starCount);
+  const starSeed = new Float32Array(starCount * 2);
+  const starCol = new Float32Array(starCount * 3);
+
+  const starPal = [
+    new THREE.Color(0xeef2ff), // ice white
+    new THREE.Color(0xd2c8ff), // pale lavender
+    new THREE.Color(0xffd4e4), // soft rose star
+    new THREE.Color(0xc4dcff), // cool blue star
+  ];
+
   for (let i = 0; i < starCount; i++) {
-    starPos[i * 3 + 0] = (rng() - 0.5) * 210.0;
-    starPos[i * 3 + 1] = 3.5 + rng() * 82.0;
-    starPos[i * 3 + 2] = -102.0 - rng() * 10.0;
-    starSeed[i] = rng() * 6.283;
+    const isVoidStar = i >= 410;
+    starPos[i * 3 + 0] = (rng() - 0.5) * 230.0;
+    starPos[i * 3 + 1] = isVoidStar ? -42.0 + rng() * 38.0 : 2.5 + rng() * 88.0;
+    starPos[i * 3 + 2] = -98.0 - rng() * 14.0;
+    starSeed[i * 2 + 0] = rng() * 6.283;
+    starSeed[i * 2 + 1] = isVoidStar ? 0.6 + rng() * 0.6 : 0.8 + rng() * 1.3;
+
+    const c = starPal[Math.floor(rng() * starPal.length)];
+    starCol[i * 3 + 0] = c.r;
+    starCol[i * 3 + 1] = c.g;
+    starCol[i * 3 + 2] = c.b;
   }
+
   const sGeo = new THREE.BufferGeometry();
   sGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-  sGeo.setAttribute('aSeed', new THREE.BufferAttribute(starSeed, 1));
+  sGeo.setAttribute('aSeed', new THREE.BufferAttribute(starSeed, 2));
+  sGeo.setAttribute('aColor', new THREE.BufferAttribute(starCol, 3));
+
   const sMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     uniforms: { uTime: { value: 0 } },
     vertexShader: `
-      attribute float aSeed;
+      attribute vec2 aSeed;
+      attribute vec3 aColor;
       varying float vTwinkle;
+      varying vec3 vColor;
       uniform float uTime;
       void main() {
-        vTwinkle = 0.35 + 0.65 * sin(uTime * 1.1 + aSeed);
+        vColor = aColor;
+        vTwinkle = 0.30 + 0.70 * pow(0.5 + 0.5 * sin(uTime * 1.3 + aSeed.x), 1.6);
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = 2.4;
+        gl_PointSize = 2.0 * aSeed.y;
       }
     `,
     fragmentShader: `
       varying float vTwinkle;
+      varying vec3 vColor;
       void main() {
         float d = length(gl_PointCoord - 0.5) * 2.0;
         if (d > 1.0) discard;
-        float a = exp(-d * d * 3.8) * vTwinkle * 0.68;
-        gl_FragColor = vec4(0.88, 0.86, 1.0, a);
+        float a = exp(-d * d * 4.2) * vTwinkle * 0.78;
+        gl_FragColor = vec4(vColor, a);
       }
     `,
   });
   scene.add(new THREE.Points(sGeo, sMat));
 
-  // Only 90 ultra-subtle slow-drifting nocturnal motes (keeps the gap clean & quiet)
-  const count = 90;
+  // Very sparse cosmic galaxy dust motes (75 total, subtle depth)
+  const count = 75;
   const positions = new Float32Array(count * 3);
   const seeds = new Float32Array(count * 2);
   for (let i = 0; i < count; i++) {
-    const nearGirl = i < 28;
-    positions[i * 3 + 0] = nearGirl ? -12.0 + rng() * 6.0 : (rng() - 0.5) * 28.0;
-    positions[i * 3 + 1] = nearGirl ? -0.8 + rng() * 4.2 : -6.0 + rng() * 14.0;
-    positions[i * 3 + 2] = nearGirl ? -2.5 + rng() * 5.0 : -35.0 + rng() * 52.0;
+    const nearGirl = i < 22;
+    positions[i * 3 + 0] = nearGirl ? -12.2 + rng() * 6.0 : (rng() - 0.5) * 28.0;
+    positions[i * 3 + 1] = nearGirl ? -0.6 + rng() * 4.2 : -6.0 + rng() * 14.0;
+    positions[i * 3 + 2] = nearGirl ? -2.2 + rng() * 4.8 : -34.0 + rng() * 48.0;
     seeds[i * 2 + 0] = rng() * 6.283;
     seeds[i * 2 + 1] = 0.6 + rng() * 0.9;
   }
@@ -468,13 +546,13 @@ function createMinimalAtmosphere() {
         vec3 pos = position;
         float ph = aSeed.x;
         float spd = aSeed.y;
-        pos.x = mod(pos.x + uTime * 0.16 * spd + 14.0, 28.0) - 14.0;
-        pos.y += sin(uTime * 0.45 * spd + ph) * 0.25;
+        pos.x = mod(pos.x + uTime * 0.14 * spd + 14.0, 28.0) - 14.0;
+        pos.y += sin(uTime * 0.42 * spd + ph) * 0.22;
         vec4 mv = modelViewMatrix * vec4(pos, 1.0);
         gl_Position = projectionMatrix * mv;
         float dist = max(1.0, -mv.z);
-        gl_PointSize = clamp((16.0 * spd) / dist, 1.2, 7.0);
-        vAlpha = (0.14 + 0.12 * sin(uTime * 0.9 + ph)) * smoothstep(85.0, 15.0, dist);
+        gl_PointSize = clamp((15.0 * spd) / dist, 1.2, 6.5);
+        vAlpha = (0.14 + 0.12 * sin(uTime * 0.9 + ph)) * smoothstep(85.0, 14.0, dist);
       }
     `,
     fragmentShader: `
@@ -482,7 +560,7 @@ function createMinimalAtmosphere() {
       void main() {
         float d = length(gl_PointCoord - 0.5) * 2.0;
         if (d > 1.0) discard;
-        gl_FragColor = vec4(0.95, 0.80, 0.90, exp(-d * d * 4.5) * vAlpha);
+        gl_FragColor = vec4(0.92, 0.80, 0.94, exp(-d * d * 4.6) * vAlpha);
       }
     `,
   });
@@ -490,9 +568,115 @@ function createMinimalAtmosphere() {
 
   return { sMat, pMat };
 }
-const atmosphere = createMinimalAtmosphere();
+const atmosphere = createCosmicAtmosphere();
 
-// --- 7. Post-Processing: Gentle Filmic Bloom, Warm Halation, 35mm Grain, Vignette & Fade ---
+// --- 6. Razor-Thin Delicate Red String Across the Gap ---
+function createRedString() {
+  const segs = 220;
+  const positions = new Float32Array((segs + 1) * 2 * 3);
+  const uvs = new Float32Array((segs + 1) * 2 * 2);
+  const indices = [];
+
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs;
+    const x = THREE.MathUtils.lerp(-8.92, 8.92, u);
+    const yBase = THREE.MathUtils.lerp(0.46, 0.96, u) - 0.72 * Math.sin(u * Math.PI);
+    const z = 0.16;
+
+    // Two vertices per cross-section (ribbon stretched vertically in Y)
+    for (let side = 0; side < 2; side++) {
+      const idx = (i * 2 + side) * 3;
+      positions[idx + 0] = x;
+      positions[idx + 1] = yBase;
+      positions[idx + 2] = z;
+
+      const uvIdx = (i * 2 + side) * 2;
+      uvs[uvIdx + 0] = u;
+      uvs[uvIdx + 1] = side;
+    }
+
+    if (i < segs) {
+      const a = i * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.NormalBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uBaseAlpha: { value: 0.45 },
+      uSparkPos: { value: -0.2 },
+      uSparkStrength: { value: 0.0 },
+      uHalfWidth: { value: 0.044 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform float uTime;
+      uniform float uHalfWidth;
+
+      void main() {
+        vUv = uv;
+        vec3 pos = position;
+
+        // Subtle pinned wind sway along the gap
+        float pin = sin(uv.x * 3.14159265);
+        float swayY = pin * (0.075 * sin(uTime * 1.15 + uv.x * 5.2) + 0.032 * cos(uTime * 2.1 - uv.x * 9.0));
+        float swayZ = pin * 0.045 * sin(uTime * 0.85 + uv.x * 3.8);
+
+        pos.y += swayY + (uv.y - 0.5) * 2.0 * uHalfWidth;
+        pos.z += swayZ;
+
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform float uBaseAlpha;
+      uniform float uSparkPos;
+      uniform float uSparkStrength;
+
+      void main() {
+        float vDist = abs(vUv.y - 0.5) * 2.0;
+        // Razor-thin crimson core + delicate ruby edge
+        float core = exp(-vDist * vDist * 18.0);
+        float halo = exp(-vDist * vDist * 4.5) * 0.30;
+
+        // Traveling warm spark/pulse along the red string
+        float dSpark = abs(vUv.x - uSparkPos);
+        float spark = exp(-dSpark * dSpark * 260.0) * uSparkStrength;
+        float sparkTail = exp(-max(0.0, uSparkPos - vUv.x) * 18.0) * step(vUv.x, uSparkPos) * uSparkStrength * 0.45;
+
+        float endFade = smoothstep(0.0, 0.03, vUv.x) * smoothstep(1.0, 0.97, vUv.x);
+
+        vec3 crimson = vec3(0.78, 0.06, 0.14);
+        vec3 warmSpark = vec3(1.0, 0.48, 0.42);
+        vec3 col = mix(crimson, warmSpark, clamp((spark + sparkTail) * 1.15, 0.0, 1.0));
+
+        float alpha = clamp(((core * 1.25 + halo) * uBaseAlpha + (core + halo) * (spark + sparkTail) * 0.85) * endFade, 0.0, 0.95);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+
+  const mesh = new THREE.Mesh(geo, mat);
+  scene.add(mesh);
+  return mat;
+}
+const redStringMat = createRedString();
+
+// --- 7. Post-Processing: Filmic Bloom, Warm Halation, 35mm Grain, Vignette & Fade ---
 const renderTarget = new THREE.WebGLRenderTarget(WIDTH, HEIGHT, {
   type: THREE.HalfFloatType,
   samples: 4,
@@ -502,9 +686,9 @@ composer.addPass(new RenderPass(scene, camera));
 
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(WIDTH, HEIGHT),
-  0.28,
-  0.50,
-  0.74
+  0.30,
+  0.52,
+  0.70
 );
 composer.addPass(bloomPass);
 
@@ -546,7 +730,6 @@ const FilmPostShader = {
       float dist = length(dir);
       vec3 col = texture2D(tDiffuse, vUv).rgb;
 
-      // Subtle warm film halation around horizon glow
       vec3 blurSample = (
         texture2D(tDiffuse, vUv + vec2(0.004, 0.002)).rgb +
         texture2D(tDiffuse, vUv - vec2(0.004, 0.002)).rgb +
@@ -566,9 +749,7 @@ const FilmPostShader = {
       float vig = smoothstep(0.96, 0.28, dist * (1.0 + uVignette * 0.42));
       col *= mix(0.28, 1.0, vig);
 
-      // Smooth fade-in / fade-out
       col *= uFade;
-
       gl_FragColor = vec4(col, 1.0);
     }
   `,
@@ -581,99 +762,125 @@ const lyricOverlay = document.getElementById('lyric-overlay');
 const lyricMain = document.getElementById('lyric-main');
 const lyricAccent = document.getElementById('lyric-accent');
 
-// Exact lyric cues matched to audio/reel_60s.wav vocal profile:
-// 0:00-0:20.1 = track 43.90s-64.09s (Verse 1 opening)
-// 0:20.1-1:00.0 = track 183.75s-223.56s (Bridge -> Final Refrain)
+// Exact vocal-synced lyric cues with Alight Motion mixed-font styling
 const LYRIC_CUES = [
   {
     start: 0.35,
     end: 8.40,
-    fadeIn: 0.65,
-    fadeOut: 0.75,
+    inDur: 0.85,
+    outDur: 0.75,
     main: 'I know a place...',
     accent: '',
+    mainClass: '',
+    inSlideY: 18,
   },
   {
     start: 9.80,
     end: 18.80,
-    fadeIn: 0.70,
-    fadeOut: 0.85,
-    main: 'It\u2019s somewhere I go when I need to remember your face',
-    accent: '',
+    inDur: 0.80,
+    outDur: 0.85,
+    main: 'It\u2019s somewhere I go when I need to',
+    accent: 'remember your face',
+    accentStart: 14.3,
+    accentDur: 0.70,
+    mainClass: '',
+    accentClass: '',
+    inSlideY: 16,
   },
   {
     start: 20.15,
     end: 26.20,
-    fadeIn: 0.55,
-    fadeOut: 0.60,
+    inDur: 0.65,
+    outDur: 0.60,
     main: 'And there was something \u2019bout you',
     accent: 'that now I can\u2019t remember',
     accentStart: 22.8,
-    accentFadeIn: 0.55,
+    accentDur: 0.60,
+    mainClass: '',
+    accentClass: '',
+    inSlideY: 14,
   },
   {
     start: 26.40,
     end: 31.65,
-    fadeIn: 0.50,
-    fadeOut: 0.50,
+    inDur: 0.55,
+    outDur: 0.55,
     main: 'It\u2019s the same damn thing',
     accent: 'that made my heart surrender',
     accentStart: 28.7,
-    accentFadeIn: 0.50,
+    accentDur: 0.55,
+    mainClass: '',
+    accentClass: '',
+    inSlideY: 14,
   },
   {
     start: 31.85,
     end: 34.45,
-    fadeIn: 0.35,
-    fadeOut: 0.35,
+    inDur: 0.42,
+    outDur: 0.38,
     main: 'And I miss you on a train',
     accent: '',
+    mainClass: 'sans-whisper',
+    inSlideY: 12,
   },
   {
     start: 34.55,
     end: 37.05,
-    fadeIn: 0.35,
-    fadeOut: 0.35,
+    inDur: 0.42,
+    outDur: 0.38,
     main: 'I miss you in the morning',
     accent: '',
+    mainClass: 'sans-whisper',
+    inSlideY: 12,
   },
   {
     start: 37.15,
     end: 40.55,
-    fadeIn: 0.35,
-    fadeOut: 0.45,
+    inDur: 0.45,
+    outDur: 0.45,
     main: 'I never know what to think about',
     accent: '',
+    mainClass: '',
+    inSlideY: 14,
   },
   {
     start: 40.70,
     end: 45.25,
-    fadeIn: 0.45,
-    fadeOut: 0.45,
+    inDur: 0.55,
+    outDur: 0.50,
     main: 'I think about you',
-    accent: '(don\u2019t let go)',
+    accent: 'don\u2019t let go',
     accentStart: 43.9,
-    accentFadeIn: 0.40,
+    accentDur: 0.48,
+    mainClass: '',
+    accentClass: 'sans-echo',
+    inSlideY: 16,
   },
   {
     start: 45.40,
     end: 50.45,
-    fadeIn: 0.45,
-    fadeOut: 0.45,
+    inDur: 0.55,
+    outDur: 0.50,
     main: 'About you',
-    accent: '(don\u2019t let go)',
+    accent: 'don\u2019t let go',
     accentStart: 48.8,
-    accentFadeIn: 0.40,
+    accentDur: 0.48,
+    mainClass: '',
+    accentClass: 'sans-echo',
+    inSlideY: 16,
   },
   {
     start: 50.65,
-    end: 58.95,
-    fadeIn: 0.45,
-    fadeOut: 1.25,
+    end: 58.65,
+    inDur: 0.60,
+    outDur: 1.15,
     main: 'Do you think I have forgotten',
     accent: 'about you?',
     accentStart: 55.25,
-    accentFadeIn: 0.50,
+    accentDur: 0.65,
+    mainClass: '',
+    accentClass: '',
+    inSlideY: 18,
   },
 ];
 
@@ -688,83 +895,94 @@ function updateLyrics(t, aud) {
 
   if (!active) {
     lyricOverlay.style.opacity = '0';
+    lyricOverlay.style.filter = 'blur(0px)';
     return;
   }
 
-  const inAlpha = smoothstep(active.start, active.start + active.fadeIn, t);
-  const outAlpha = 1.0 - smoothstep(active.end - active.fadeOut, active.end, t);
-  const alpha = clamp(inAlpha * outAlpha, 0, 1);
+  // Stage 1: IN (easeOutQuart slide + scale-settle + unblur)
+  const inRaw = clamp((t - active.start) / active.inDur, 0, 1);
+  const inEased = easeOutQuart(inRaw);
 
-  const dur = active.end - active.start;
-  const prog = clamp((t - active.start) / dur, 0, 1);
-  const driftY = (1.0 - inAlpha) * 8.0 - (1.0 - outAlpha) * 6.0 - prog * 3.0;
-  const scale = 1.0 + aud.kickImp * 0.012;
+  // Stage 3: OUT (easeInCubic float-out + slight expansion + blur-out)
+  const outStart = active.end - active.outDur;
+  const outRaw = clamp((t - outStart) / active.outDur, 0, 1);
+  const outEased = easeInCubic(outRaw);
 
+  // Stage 2: IN-BETWEEN continuous organic float & tracking expansion
+  const dur = Math.max(0.1, active.end - active.start);
+  const life = clamp((t - active.start) / dur, 0, 1);
+  const floatY = Math.sin(t * 1.55 + active.start) * 2.5 - life * 3.5;
+
+  const yOffset = (1.0 - inEased) * (active.inSlideY || 14) + floatY - outEased * 14.0;
+  const scale = (0.93 + 0.07 * inEased) * (1.0 + outEased * 0.032 + aud.kickImp * 0.011);
+  const blurPx = (1.0 - inEased) * 7.5 + outEased * 7.0;
+  const alpha = clamp(inEased * (1.0 - outEased), 0, 1);
+
+  lyricMain.className = active.mainClass || '';
   lyricMain.textContent = active.main;
-  lyricOverlay.style.opacity = (alpha * 0.94).toFixed(4);
-  lyricOverlay.style.transform = `translateY(${driftY.toFixed(2)}px) scale(${scale.toFixed(4)})`;
+  const baseTrack = active.mainClass === 'sans-whisper' ? 0.14 : 0.035;
+  lyricMain.style.letterSpacing = `${(baseTrack + life * 0.028).toFixed(4)}em`;
+
+  lyricOverlay.style.opacity = (alpha * 0.95).toFixed(4);
+  lyricOverlay.style.transform = `translateY(${yOffset.toFixed(2)}px) scale(${scale.toFixed(4)})`;
+  lyricOverlay.style.filter = blurPx > 0.08 ? `blur(${blurPx.toFixed(2)}px)` : 'none';
 
   const glowBlur = 16 + aud.mid * 10 + aud.kickImp * 8;
-  const glowAlpha = 0.45 + aud.mid * 0.18;
+  const glowAlpha = 0.45 + aud.mid * 0.20;
   lyricOverlay.style.textShadow =
     `0 0 ${glowBlur.toFixed(1)}px rgba(255, 236, 246, ${glowAlpha.toFixed(2)}), ` +
     `0 0 ${(glowBlur * 2.1).toFixed(1)}px rgba(212, 134, 182, ${(glowAlpha * 0.78).toFixed(2)}), ` +
     `0 2px 14px rgba(4, 5, 16, 0.9)`;
 
   if (active.accent) {
+    lyricAccent.className = active.accentClass || '';
     lyricAccent.textContent = active.accent;
-    const accIn = smoothstep(active.accentStart, active.accentStart + active.accentFadeIn, t);
+    const accRaw = clamp((t - active.accentStart) / active.accentDur, 0, 1);
+    const accIn = easeOutQuart(accRaw);
+    const accBlur = (1.0 - accIn) * 6.5;
+    const accScale = 0.94 + 0.06 * accIn;
     lyricAccent.style.opacity = accIn.toFixed(4);
-    lyricAccent.style.transform = `translateY(${((1.0 - accIn) * 6.0).toFixed(2)}px)`;
+    lyricAccent.style.transform = `translateY(${((1.0 - accIn) * 10.0).toFixed(2)}px) scale(${accScale.toFixed(4)})`;
+    lyricAccent.style.filter = accBlur > 0.08 ? `blur(${accBlur.toFixed(2)}px)` : 'none';
   } else {
     lyricAccent.textContent = '';
     lyricAccent.style.opacity = '0';
   }
 }
 
-// --- 60-Second Camera & Atmosphere Choreography ---
+// --- 8. Drone-Style Orbit -> Parallax Pull-Back -> Wide Reveal Spline ---
+const CAM_POS_KEYS = [
+  { t: 0.0,  v: new THREE.Vector3(-11.45, 1.44, 4.95) }, // Angled behind her shoulder/hair
+  { t: 4.0,  v: new THREE.Vector3(-10.15, 1.66, 6.45) }, // Sweeping drone orbit around her side
+  { t: 8.0,  v: new THREE.Vector3(-7.75,  1.84, 9.65) }, // Arcs past her front-right opening the void
+  { t: 13.0, v: new THREE.Vector3(-5.90,  1.92, 15.2) }, // Seamless transition into pull-back
+  { t: 24.0, v: new THREE.Vector3(-3.80,  2.05, 25.8) }, // Wide mid-gap parallax pull
+  { t: 34.0, v: new THREE.Vector3(-2.75,  2.15, 34.2) }, // Quiet vast gap
+  { t: 45.0, v: new THREE.Vector3(-1.85,  2.24, 43.8) }, // Opposite cliff still veiled until ~48s
+  { t: 53.5, v: new THREE.Vector3(0.0,    2.30, 54.4) }, // Wide symmetrical reveal locks in
+  { t: 60.0, v: new THREE.Vector3(0.0,    2.32, 56.2) }, // Serene final hold
+];
+
+const CAM_LOOK_KEYS = [
+  { t: 0.0,  v: new THREE.Vector3(-8.92, 0.72, 0.15) },
+  { t: 4.0,  v: new THREE.Vector3(-8.86, 0.68, 0.12) },
+  { t: 8.0,  v: new THREE.Vector3(-8.40, 0.58, 0.05) },
+  { t: 13.0, v: new THREE.Vector3(-5.70, 0.44, 0.00) },
+  { t: 24.0, v: new THREE.Vector3(-3.40, 0.30, 0.00) },
+  { t: 34.0, v: new THREE.Vector3(-2.40, 0.22, 0.00) },
+  { t: 45.0, v: new THREE.Vector3(-1.60, 0.18, 0.00) },
+  { t: 53.5, v: new THREE.Vector3(0.00,  0.15, 0.00) },
+  { t: 60.0, v: new THREE.Vector3(0.00,  0.15, 0.00) },
+];
+
 function updateSceneAtFrame(frameIdx) {
   const t = frameIdx / analysis.fps;
   const aud = sampleAudio(t);
 
-  let camX, camY, camZ, lookX, lookY;
-
-  if (t < 10.0) {
-    // 0:00 - 0:10: Close on girl silhouette with slow gentle drift
-    const p = easeInOutSine(t / 10.0);
-    camX = THREE.MathUtils.lerp(-8.48, -8.32, p) + Math.sin(t * 0.45) * 0.04;
-    camY = THREE.MathUtils.lerp(1.42, 1.48, p) + Math.sin(t * 0.35) * 0.025;
-    camZ = THREE.MathUtils.lerp(6.85, 8.35, p);
-    lookX = THREE.MathUtils.lerp(-8.88, -8.72, p);
-    lookY = THREE.MathUtils.lerp(0.68, 0.65, p);
-  } else if (t < 34.0) {
-    // 0:10 - 0:34: Smooth pull-back opening the wide quiet gap
-    const p = easeInOutCubic((t - 10.0) / 24.0);
-    camX = THREE.MathUtils.lerp(-8.32, -3.10, p);
-    camY = THREE.MathUtils.lerp(1.48, 1.95, p);
-    camZ = THREE.MathUtils.lerp(8.35, 31.50, p);
-    lookX = THREE.MathUtils.lerp(-8.72, -2.65, p);
-    lookY = THREE.MathUtils.lerp(0.65, 0.25, p);
-  } else if (t < 54.0) {
-    // 0:34 - 0:54: Gradual wider pull + reveal of opposite edge & guy silhouette
-    const p = easeInOutCubic((t - 34.0) / 20.0);
-    camX = THREE.MathUtils.lerp(-3.10, 0.0, p);
-    camY = THREE.MathUtils.lerp(1.95, 2.30, p);
-    camZ = THREE.MathUtils.lerp(31.50, 54.20, p);
-    lookX = THREE.MathUtils.lerp(-2.65, 0.0, p);
-    lookY = THREE.MathUtils.lerp(0.25, 0.15, p);
-  } else {
-    // 0:54 - 1:00: Hold wide frame cleanly showing both distant silhouettes
-    const p = easeInOutSine((t - 54.0) / 6.0);
-    camX = 0.0;
-    camY = 2.30;
-    camZ = THREE.MathUtils.lerp(54.20, 55.60, p);
-    lookX = 0.0;
-    lookY = 0.15;
-  }
-
-  camera.position.set(camX, camY, camZ);
-  camera.lookAt(lookX, lookY, 0);
+  const camPos = evalTimedSpline(CAM_POS_KEYS, t);
+  const lookAt = evalTimedSpline(CAM_LOOK_KEYS, t);
+  camera.position.copy(camPos);
+  camera.lookAt(lookAt);
 
   // Subtle silhouette wind animation
   girl.torsoGroup.rotation.z = -0.12 + Math.sin(t * 1.2) * 0.014;
@@ -775,7 +993,7 @@ function updateSceneAtFrame(frameIdx) {
   }
   guy.coatTail.rotation.z = 0.14 + Math.sin(t * 2.2) * 0.045;
 
-  // Soft tonal lighting shifts across the 60s arc
+  // Cosmic sky & multi-depth mist updates
   skyMat.uniforms.uTime.value = t;
   skyMat.uniforms.uPhaseShift.value = smoothstep(10.0, 48.0, t);
   skyMat.uniforms.uWarmth.value = smoothstep(20.0, 54.0, t);
@@ -787,7 +1005,27 @@ function updateSceneAtFrame(frameIdx) {
   atmosphere.sMat.uniforms.uTime.value = t;
   atmosphere.pMat.uniforms.uTime.value = t;
 
-  bloomPass.strength = 0.26 + aud.mid * 0.10 + aud.kickImp * 0.06;
+  // Delicate red string: whisper-faint early -> clear deep crimson thread + traveling spark later
+  redStringMat.uniforms.uTime.value = t;
+  const baseStr = 0.24 + 0.44 * smoothstep(10.0, 48.0, t) + aud.mid * 0.08;
+  redStringMat.uniforms.uBaseAlpha.value = baseStr;
+
+  // Scale world ribbon half-width gently with camera distance so it stays razor-thin at all zoom levels
+  const distFactor = clamp(camPos.z / 54.0, 0.22, 1.05);
+  redStringMat.uniforms.uHalfWidth.value = 0.042 * (0.38 + 0.62 * distFactor);
+
+  // Traveling spark glides smoothly across the gap toward the final refrain (22s -> 59s)
+  let sparkPos = -0.25;
+  let sparkStr = 0.0;
+  if (t >= 22.0) {
+    const cycle = ((t - 22.0) % 5.2) / 5.2;
+    sparkPos = -0.05 + cycle * 1.12;
+    sparkStr = (0.28 + 0.58 * smoothstep(24.0, 52.0, t)) * (1.0 + aud.kickImp * 0.35);
+  }
+  redStringMat.uniforms.uSparkPos.value = sparkPos;
+  redStringMat.uniforms.uSparkStrength.value = sparkStr;
+
+  bloomPass.strength = 0.28 + aud.mid * 0.10 + aud.kickImp * 0.06;
   postPass.uniforms.uFrame.value = frameIdx;
 
   // Clean fade-in (0.0-0.6s) and fade-out (58.1-60.0s)
@@ -795,15 +1033,19 @@ function updateSceneAtFrame(frameIdx) {
   const fadeOut = 1.0 - smoothstep(58.1, 60.0, t);
   postPass.uniforms.uFade.value = fadeIn * fadeOut;
 
-  // Subtle title card during final refrain (40.8s - 58.6s)
-  let titleAlpha = 0;
-  if (t >= 40.8 && t < 58.8) {
-    const tIn = smoothstep(40.8, 42.6, t);
-    const tOut = 1.0 - smoothstep(57.0, 58.8, t);
-    titleAlpha = tIn * tOut * 0.78;
+  // Alight Motion style title card during final refrain (40.8s - 58.6s)
+  if (t >= 40.8 && t < 58.6) {
+    const tIn = easeOutQuart(clamp((t - 40.8) / 1.4, 0, 1));
+    const tOut = easeInCubic(clamp((t - 57.0) / 1.6, 0, 1));
+    const titleAlpha = tIn * (1.0 - tOut) * 0.80;
+    const titleBlur = (1.0 - tIn) * 6.0 + tOut * 6.0;
+    const titleY = (1.0 - tIn) * 14.0 - tOut * 10.0;
+    titleOverlay.style.opacity = titleAlpha.toFixed(4);
+    titleOverlay.style.transform = `translateY(${titleY.toFixed(2)}px) scale(${(0.95 + 0.05 * tIn).toFixed(4)})`;
+    titleOverlay.style.filter = titleBlur > 0.08 ? `blur(${titleBlur.toFixed(2)}px)` : 'none';
+  } else {
+    titleOverlay.style.opacity = '0';
   }
-  titleOverlay.style.opacity = titleAlpha.toFixed(4);
-  titleOverlay.style.transform = `translateY(${((1 - clamp((t - 40.8) / 1.8, 0, 1)) * 10).toFixed(2)}px)`;
 
   updateLyrics(t, aud);
 

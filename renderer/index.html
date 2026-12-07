@@ -11,7 +11,7 @@
       width: 1080px;
       height: 1920px;
       overflow: hidden;
-      background: #050713;
+      background: #03040e;
     }
     canvas {
       display: block;
@@ -20,33 +20,34 @@
     }
     #title-overlay {
       position: fixed;
-      top: 170px;
+      top: 165px;
       left: 0;
       width: 1080px;
       text-align: center;
       pointer-events: none;
       opacity: 0;
       font-family: "Georgia", "Times New Roman", serif;
-      color: rgba(255, 224, 236, 0.92);
+      color: rgba(255, 230, 240, 0.92);
       text-shadow:
-        0 0 24px rgba(236, 132, 178, 0.65),
-        0 0 60px rgba(154, 132, 224, 0.45);
-      transform: translateY(8px);
+        0 0 24px rgba(236, 132, 178, 0.55),
+        0 0 60px rgba(140, 120, 224, 0.40);
+      will-change: transform, opacity, filter;
     }
     #title-main {
-      font-size: 40px;
-      letter-spacing: 0.55em;
-      padding-left: 0.55em;
+      font-size: 38px;
+      letter-spacing: 0.56em;
+      padding-left: 0.56em;
       font-weight: 400;
       text-transform: uppercase;
     }
     #title-sub {
-      margin-top: 16px;
+      margin-top: 15px;
       font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-      font-size: 16px;
-      letter-spacing: 0.48em;
-      padding-left: 0.48em;
-      color: rgba(198, 192, 240, 0.72);
+      font-size: 14px;
+      font-weight: 300;
+      letter-spacing: 0.52em;
+      padding-left: 0.52em;
+      color: rgba(206, 198, 244, 0.72);
       text-transform: uppercase;
     }
     #lyric-overlay {
@@ -57,29 +58,45 @@
       text-align: center;
       pointer-events: none;
       opacity: 0;
+      color: rgba(255, 250, 254, 0.95);
+      will-change: transform, opacity, filter;
+    }
+    #lyric-main {
+      display: block;
       font-family: "Georgia", "Times New Roman", serif;
       font-weight: 400;
-      font-size: 40px;
-      line-height: 1.42;
+      font-size: 41px;
+      line-height: 1.40;
       letter-spacing: 0.04em;
-      color: rgba(255, 252, 255, 0.94);
-      text-shadow:
-        0 0 18px rgba(255, 232, 244, 0.55),
-        0 0 42px rgba(226, 128, 178, 0.45),
-        0 2px 14px rgba(4, 5, 16, 0.85);
+    }
+    #lyric-main.sans-whisper {
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      font-weight: 300;
+      font-size: 34px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(244, 236, 255, 0.92);
     }
     #lyric-accent {
       display: block;
-      margin-top: 6px;
+      margin-top: 10px;
+      font-family: "Georgia", "Times New Roman", serif;
       font-style: italic;
       font-size: 44px;
       letter-spacing: 0.06em;
-      color: rgba(255, 238, 246, 0.98);
-      text-shadow:
-        0 0 22px rgba(255, 196, 224, 0.78),
-        0 0 54px rgba(212, 122, 186, 0.55),
-        0 2px 14px rgba(4, 5, 16, 0.9);
+      color: rgba(255, 230, 240, 0.98);
       opacity: 0;
+      will-change: transform, opacity, filter;
+    }
+    #lyric-accent.sans-echo {
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      font-style: normal;
+      font-weight: 300;
+      font-size: 24px;
+      letter-spacing: 0.34em;
+      padding-left: 0.34em;
+      text-transform: uppercase;
+      color: rgba(246, 194, 214, 0.90);
     }
   </style>
   <script type="importmap">

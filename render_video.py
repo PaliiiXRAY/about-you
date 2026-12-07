@@ -95,7 +95,7 @@ def main():
         page.wait_for_function("window.sceneReady === true", timeout=30000)
 
         if args.preview:
-            preview_times = [4.0, 14.0, 24.0, 33.0, 42.5, 55.8]
+            preview_times = [1.2, 6.0, 15.0, 33.2, 44.3, 56.2]
             for t_s in preview_times:
                 f_idx = min(total_frames - 1, int(round(t_s * fps)))
                 page.evaluate(f"window.renderFrame({f_idx})")
@@ -106,6 +106,7 @@ def main():
             if not os.path.exists(FFMPEG_BIN):
                 raise FileNotFoundError(f"ffmpeg-static not found at {FFMPEG_BIN}")
             out_mp4 = os.path.join(OUT_DIR, "about_you_reel.mp4")
+            tmp_mp4 = os.path.join(OUT_DIR, ".about_you_reel.tmp.mp4")
             ffmpeg_log = os.path.join(OUT_DIR, "ffmpeg.log")
 
             cmd = [
@@ -125,7 +126,7 @@ def main():
                 "-b:a", "256k",
                 "-shortest",
                 "-movflags", "+faststart",
-                out_mp4,
+                tmp_mp4,
             ]
             print("Starting ffmpeg mux pipeline:", " ".join(cmd), flush=True)
             with open(ffmpeg_log, "wb") as log_fh:
@@ -160,6 +161,7 @@ def main():
                 with open(ffmpeg_log, "r", encoding="utf-8", errors="replace") as lf:
                     print(lf.read(), flush=True)
                 raise RuntimeError(f"ffmpeg failed with exit code {rc}")
+            os.replace(tmp_mp4, out_mp4)
             print(f"Muxed final video -> {out_mp4}", flush=True)
 
         browser.close()

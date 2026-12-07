@@ -1,0 +1,7 @@
+node_modules/
+audio/uploaded_full.wav
+output/preview_*.png
+output/verify_*.png
+output/ffmpeg.log
+__pycache__/
+*.pyc

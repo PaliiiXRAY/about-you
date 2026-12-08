@@ -134,20 +134,52 @@ def eval_timed_spline(keyframes: list[tuple[float, np.ndarray]], t: float) -> np
     while i < len(keyframes) - 2 and t > keyframes[i + 1][0]:
         i += 1
 
-    k0 = keyframes[max(0, i - 1)][1]
-    k1 = keyframes[i][1]
-    k2 = keyframes[i + 1][1]
-    k3 = keyframes[min(len(keyframes) - 1, i + 2)][1]
+    t1, k1 = keyframes[i]
+    t2, k2 = keyframes[i + 1]
+    dt = max(1e-5, t2 - t1)
+    u = clamp((t - t1) / dt, 0.0, 1.0)
 
-    dt = max(1e-5, keyframes[i + 1][0] - keyframes[i][0])
-    u = clamp((t - keyframes[i][0]) / dt, 0.0, 1.0)
+    # Time-weighted Catmull-Rom / Hermite tangents to prevent overshoot across uneven dt
+    if i == 0:
+        v1 = (k2 - k1) / dt
+    else:
+        t0, k0 = keyframes[i - 1]
+        v1 = (k2 - k0) / max(1e-5, t2 - t0)
+
+    if i + 2 >= len(keyframes):
+        v2 = (k2 - k1) / dt
+    else:
+        t3, k3 = keyframes[i + 2]
+        v2 = (k3 - k1) / max(1e-5, t3 - t1)
+
+    m0 = v1 * dt
+    m1 = v2 * dt
     u2 = u * u
     u3 = u2 * u
+    h00 = 2.0 * u3 - 3.0 * u2 + 1.0
+    h10 = u3 - 2.0 * u2 + u
+    h01 = -2.0 * u3 + 3.0 * u2
+    h11 = u3 - u2
+    return (h00 * k1 + h10 * m0 + h01 * k2 + h11 * m1).astype(np.float32)
+
+
+def eval_vec3_spline(points: list[tuple[float, float, float]], u: float) -> np.ndarray:
+    pts = [np.array(p, dtype=np.float32) for p in points]
+    n = len(pts) - 1
+    s = clamp(u, 0.0, 1.0) * n
+    i = min(n - 1, int(s))
+    f = s - i
+    k0 = pts[max(0, i - 1)]
+    k1 = pts[i]
+    k2 = pts[i + 1]
+    k3 = pts[min(n, i + 2)]
+    f2 = f * f
+    f3 = f2 * f
     return 0.5 * (
         2.0 * k1
-        + (-k0 + k2) * u
-        + (2.0 * k0 - 5.0 * k1 + 4.0 * k2 - k3) * u2
-        + (-k0 + 3.0 * k1 - 3.0 * k2 + k3) * u3
+        + (-k0 + k2) * f
+        + (2.0 * k0 - 5.0 * k1 + 4.0 * k2 - k3) * f2
+        + (-k0 + 3.0 * k1 - 3.0 * k2 + k3) * f3
     )
 
 
@@ -399,39 +431,88 @@ class PerfMonitor:
         )
 
 
-# --- Continuous 60s Camera Spline (Uninterrupted Motion 0:00 -> 0:60, 0:45-0:59 Red-Light Tracking) ---
+GIRL_POS = np.array([-8.50, 0.0, 4.00], dtype=np.float32)
+BOY_POS  = np.array([ 8.50, 0.0, 5.40], dtype=np.float32)
+BH_CENTER = np.array([0.0, 3.10, -24.00], dtype=np.float32)
+BH_EH_RAD = 2.05
+
+# Smooth Continuous 3D Red String Spline (broad elliptical sweep around Black Hole, zero hairpin kinks)
+RED_STRING_PTS = [
+    (-8.34, 1.12,  3.92),  # Anchored at Girl
+    (-7.50, 1.12, -3.00),  # Extending away into dark cosmos
+    (-6.55, 1.02, -11.50), # Approaching gravitational field
+    (-5.65, 0.88, -19.80), # Sweeping wide around left accretion edge
+    (-3.20, 0.65, -27.20), # Curving cleanly beneath outer glowing black-hole ring
+    ( 0.00, 0.55, -29.80), # Apex around far/lower accretion rim (well outside horizon shadow)
+    ( 3.20, 0.66, -27.20), # Rounding opposite side of halo
+    ( 5.75, 0.90, -19.80), # Exiting orbital bend
+    ( 6.95, 1.04, -10.50), # Straightening toward opposite hill
+    ( 7.80, 1.02,  0.50),  # Approaching cliff brow
+    ( 8.34, 1.12,  5.32),  # Ending at stationary waiting Boy
+]
+
+# --- Continuous 60s Camera Spline ---
 CAM_POS_KEYS = [
-    (0.0,  np.array([-11.55, 1.46,  4.75], dtype=np.float32)),  # Tight behind girl's shoulder/hair
-    (4.5,  np.array([-10.05, 1.72,  6.55], dtype=np.float32)),  # Drone orbit sweeping around her side
-    (8.5,  np.array([ -7.40, 1.98, 10.60], dtype=np.float32)),  # Arcing past front-right into void
-    (14.5, np.array([ -5.60, 2.75, 16.80], dtype=np.float32)),  # Active rising pull-back
-    (20.5, np.array([ -1.60, 3.25, 24.80], dtype=np.float32)),  # Sweeping high across cosmic black-hole gap
-    (27.0, np.array([  2.40, 2.65, 31.80], dtype=np.float32)),  # Banking gracefully across right side
-    (34.0, np.array([ -0.40, 2.25, 36.20], dtype=np.float32)),  # Gliding back leftward while pulling wide
-    (40.5, np.array([ -4.90, 1.90, 20.80], dtype=np.float32)),  # Swooping back inward toward girl
-    (45.0, np.array([-10.65, 1.38,  4.65], dtype=np.float32)),  # Tight behind girl's shoulder for tracking shot
-    (48.3, np.array([ -3.90, 1.52,  8.30], dtype=np.float32)),  # Following red spark across chasm center
-    (51.6, np.array([  4.25, 1.68, 13.80], dtype=np.float32)),  # Approaching guy on right cliff
-    (54.6, np.array([  6.40, 1.96, 25.00], dtype=np.float32)),  # Sweeping outward past guy
-    (57.6, np.array([  0.00, 2.30, 53.60], dtype=np.float32)),  # Full wide reveal showing both silhouettes
-    (60.0, np.array([  0.00, 2.48, 57.60], dtype=np.float32)),  # Continuous gentle pull-out into fade
+    # 0:00 - 43:00 (Girl + Black Hole + Cosmos; Boy strictly hidden & off-frame)
+    (0.0,   np.array([-10.20, 1.55,  7.60], dtype=np.float32)), # Intimate over-shoulder opening on standing Girl
+    (6.0,   np.array([-13.00, 2.15,  5.20], dtype=np.float32)), # Orbiting gently around her cliff side
+    (13.5,  np.array([-14.20, 2.95, 10.80], dtype=np.float32)), # Cosmic pull-back keeping Girl & Black Hole framed
+    (21.0,  np.array([-11.80, 3.85, 14.20], dtype=np.float32)), # High cosmic crane above her cliff
+    (28.0,  np.array([-13.80, 3.05, 12.00], dtype=np.float32)), # Sweeping outer twilight crescent sky
+    (35.0,  np.array([-12.20, 2.00,  9.80], dtype=np.float32)), # Gliding smoothly down behind shoulder
+    (40.0,  np.array([-10.10, 1.32,  7.50], dtype=np.float32)), # Closing in smoothly behind Girl
+
+    # 43:00s | THE BEGINNING: directly behind Girl, slightly low, red string extending away
+    (43.00, np.array([ -9.15, 1.14,  6.20], dtype=np.float32)),
+    (43.50, np.array([ -8.40, 1.48,  3.00], dtype=np.float32)), # Slides gently past shoulder onto the string track
+    # 43.5 - 44.3s | FOLLOW THE STRING: gliding gracefully along above the crimson guide
+    (44.15, np.array([ -7.65, 2.55, -7.20], dtype=np.float32)),
+    # 44.3 - 46.8s | THE BLACK HOLE: smooth ~180-deg curve (~12.2u radius, elevated for clear disk view)
+    (44.85, np.array([ -7.80, 3.55, -19.00], dtype=np.float32)),
+    (45.55, np.array([ -5.10, 4.40, -34.80], dtype=np.float32)), # Whole Gargantua disk + arches + red string in frame
+    (46.25, np.array([  5.00, 3.60, -34.60], dtype=np.float32)), # Smooth 180-deg orbital completion
+    (46.90, np.array([  7.10, 0.35, -21.00], dtype=np.float32)), # Emerging onto other side, dropping behind dark ridge
+    # 46.9 - 49.0s | THE OTHER SIDE: low behind string approaching dark cliff edge (Boy strictly hidden!)
+    (47.85, np.array([  7.25, -2.05, -11.80], dtype=np.float32)),
+    (48.95, np.array([  7.75, -2.20,  -2.20], dtype=np.float32)), # Close below hill edge (Boy occluded behind brow!)
+    # 49.0 - 50.8s | THE REVEAL: climbs cleanly above cliff edge -> full stationary Boy revealed at 50.65s!
+    (49.85, np.array([  6.60,  1.25,   4.20], dtype=np.float32)),
+    (50.70, np.array([  2.80,  1.78,  11.40], dtype=np.float32)), # Clean full-body reveal of stationary tiny Boy
+    # 51.0 - 60.0s | WIDE REVEAL: stops behind Girl seeing Boy opposite -> pulls slowly back into cosmos
+    (52.10, np.array([  0.50,  1.95,  19.00], dtype=np.float32)),
+    (53.70, np.array([ -7.40,  2.20,  30.00], dtype=np.float32)),
+    (55.20, np.array([-11.60,  2.35,  38.00], dtype=np.float32)), # Behind Girl seeing Boy opposite across red string
+    (57.60, np.array([ -4.20,  2.95,  50.50], dtype=np.float32)),
+    (60.00, np.array([  0.00,  3.35,  62.50], dtype=np.float32)), # Both tiny silhouettes against vast universe
 ]
 
 CAM_LOOK_KEYS = [
-    (0.0,  np.array([-8.92, 0.72, 0.15], dtype=np.float32)),
-    (4.5,  np.array([-8.78, 0.66, 0.12], dtype=np.float32)),
-    (8.5,  np.array([-7.85, 0.60, 0.05], dtype=np.float32)),
-    (14.5, np.array([-4.40, 0.85, 0.00], dtype=np.float32)),
-    (20.5, np.array([-1.40, 1.15, 0.00], dtype=np.float32)),
-    (27.0, np.array([ 0.80, 0.90, 0.00], dtype=np.float32)),
-    (34.0, np.array([-0.50, 0.55, 0.00], dtype=np.float32)),
-    (40.5, np.array([-6.10, 0.48, 0.10], dtype=np.float32)),
-    (45.0, np.array([-8.40, 0.65, 0.16], dtype=np.float32)),
-    (48.3, np.array([-1.90, 0.40, 0.16], dtype=np.float32)),
-    (51.6, np.array([ 5.60, 0.72, 0.16], dtype=np.float32)),
-    (54.6, np.array([ 3.10, 0.52, 0.16], dtype=np.float32)),
-    (57.6, np.array([ 0.00, 0.25, 0.00], dtype=np.float32)),
-    (60.0, np.array([ 0.00, 0.22, 0.00], dtype=np.float32)),
+    # 0:00 - 43:00 (Girl + Black Hole centered cleanly; never points at right hill)
+    (0.0,   np.array([-7.60, 1.35,  1.50], dtype=np.float32)),
+    (6.0,   np.array([-7.20, 1.65, -4.50], dtype=np.float32)),
+    (13.5,  np.array([-6.40, 2.05, -10.00], dtype=np.float32)),
+    (21.0,  np.array([-5.60, 2.25, -14.00], dtype=np.float32)),
+    (28.0,  np.array([-6.50, 2.05, -11.00], dtype=np.float32)),
+    (35.0,  np.array([-7.20, 1.65, -5.00], dtype=np.float32)),
+    (40.0,  np.array([-7.70, 1.30,  0.50], dtype=np.float32)),
+
+    # 43:00s - 60:00s
+    (43.00, np.array([-7.55, 1.16, -2.50], dtype=np.float32)),
+    (43.50, np.array([-7.15, 1.10, -5.50], dtype=np.float32)),
+    (44.15, np.array([-5.20, 1.35, -19.00], dtype=np.float32)),
+    (44.85, np.array([-0.60, 2.65, -24.50], dtype=np.float32)),
+    (45.55, np.array([ 0.10, 2.45, -24.20], dtype=np.float32)),
+    (46.25, np.array([ 0.80, 2.55, -23.80], dtype=np.float32)),
+    (46.90, np.array([ 6.50, 1.05, -11.00], dtype=np.float32)),
+    (47.85, np.array([ 7.60, 0.35,   0.20], dtype=np.float32)),
+    (48.95, np.array([ 8.05, 0.30,   2.20], dtype=np.float32)),
+    (49.85, np.array([ 8.35, 0.85,   4.80], dtype=np.float32)),
+    (50.70, np.array([ 8.50, 0.90,   5.40], dtype=np.float32)), # Calm full reveal of stationary Boy
+    (52.10, np.array([ 6.20, 1.08,   5.00], dtype=np.float32)),
+    (53.70, np.array([ 0.60, 1.35,   4.20], dtype=np.float32)),
+    (55.20, np.array([-0.10, 1.55,   4.00], dtype=np.float32)),
+    (57.60, np.array([ 0.00, 1.65,  -1.00], dtype=np.float32)),
+    (60.00, np.array([ 0.00, 1.80,  -3.00], dtype=np.float32)),
 ]
 
 # Cohesive Cosmic Halo / Shadow Style (consistent Interstellar palette across all lyrics)
@@ -747,44 +828,74 @@ class RTX3050Renderer:
             """,
         )
 
-        # 4. Solid Black Shadow Silhouette Shader
+        # 4. Solid Black Shadow Silhouette Shader with subtle atmospheric depth for distant ridges
         self.sil_prog = self.ctx.program(
             vertex_shader="""
             #version 330
             in vec3 in_pos;
+            out vec3 vWorldPos;
             uniform mat4 uMVP;
+            uniform mat4 uModel;
             void main() {
+                vec4 wp = uModel * vec4(in_pos, 1.0);
+                vWorldPos = wp.xyz;
                 gl_Position = uMVP * vec4(in_pos, 1.0);
             }
             """,
             fragment_shader="""
             #version 330
+            in vec3 vWorldPos;
             out vec4 fragColor;
+            uniform vec3 uCamPos;
             void main() {
-                fragColor = vec4(0.008, 0.008, 0.022, 1.0);
+                float d = length(vWorldPos - uCamPos);
+                float haze = smoothstep(14.0, 56.0, d) * 0.28;
+                vec3 baseBlack = vec3(0.006, 0.006, 0.018);
+                vec3 distantIndigo = vec3(0.032, 0.024, 0.075);
+                fragColor = vec4(mix(baseBlack, distantIndigo, haze), 1.0);
             }
             """,
         )
 
-        # 5. Delicate Crimson Red String + Traveling Warm Spark
+        # 5. Delicate Crimson Red String (Billboarded 3D Ribbon + Black-Hole Time Dilation + Subtle Glow)
         self.string_prog = self.ctx.program(
             vertex_shader="""
             #version 330
             in vec3 in_pos;
+            in vec3 in_tang;
             in vec2 in_uv;
             out vec2 vUv;
             uniform mat4 uVP;
             uniform float uTime;
-            uniform float uHalfWidth;
+            uniform float uNearPx;
+            uniform float uFarPx;
             void main() {
                 vUv = in_uv;
                 vec3 pos = in_pos;
+
+                // Slower, heavier wind motion near the black hole (u ~ 0.35..0.60)
+                float bhZone = exp(-pow((in_uv.x - 0.48) / 0.16, 2.0));
+                float timeScale = mix(1.0, 0.38, bhZone);
+                float tEff = uTime * timeScale;
+                float amp = mix(0.016, 0.007, bhZone);
                 float pin = sin(in_uv.x * 3.14159265);
-                float swayY = pin * (0.075 * sin(uTime * 1.15 + in_uv.x * 5.2) + 0.032 * cos(uTime * 2.1 - in_uv.x * 9.0));
-                float swayZ = pin * 0.045 * sin(uTime * 0.85 + in_uv.x * 3.8);
-                pos.y += swayY + (in_uv.y - 0.5) * 2.0 * uHalfWidth;
+                float swayY = pin * amp * (sin(tEff * 1.1 + in_uv.x * 4.0) + 0.40 * cos(tEff * 1.8 - in_uv.x * 6.5));
+                float swayZ = pin * amp * 0.5 * sin(tEff * 0.8 + in_uv.x * 3.0);
+                pos.y += swayY;
                 pos.z += swayZ;
-                gl_Position = uVP * vec4(pos, 1.0);
+
+                vec4 clipA = uVP * vec4(pos, 1.0);
+                vec4 clipB = uVP * vec4(pos + in_tang * 0.35, 1.0);
+                vec2 ndcA = clipA.xy / max(0.05, abs(clipA.w));
+                vec2 ndcB = clipB.xy / max(0.05, abs(clipB.w));
+                vec2 dPx = (ndcB - ndcA) * vec2(540.0, 960.0);
+                float dLen = length(dPx);
+                vec2 tPx = dLen > 1e-4 ? (dPx / dLen) : vec2(1.0, 0.0);
+                vec2 nPx = vec2(-tPx.y, tPx.x);
+
+                float halfPx = mix(uNearPx, uFarPx, clamp(clipA.w / 62.0, 0.0, 1.0));
+                clipA.xy += (nPx / vec2(540.0, 960.0)) * halfPx * (in_uv.y - 0.5) * 2.0 * clipA.w;
+                gl_Position = clipA;
             }
             """,
             fragment_shader="""
@@ -792,22 +903,31 @@ class RTX3050Renderer:
             in vec2 vUv;
             out vec4 fragColor;
             uniform float uBaseAlpha;
+            uniform float uBhGlow;
+            uniform float uMaxRevealU;
             uniform float uSparkPos;
             uniform float uSparkStrength;
             void main() {
                 float vDist = abs(vUv.y - 0.5) * 2.0;
-                float core = exp(-vDist * vDist * 18.0);
-                float halo = exp(-vDist * vDist * 4.5) * 0.30;
+                float core = exp(-vDist * vDist * 22.0);
+                float halo = exp(-vDist * vDist * 4.8) * 0.34;
 
+                // Subtle gravitational crimson shimmer along the segment curving around the black hole
+                float bhProx = exp(-pow((vUv.x - 0.48) / 0.20, 2.0));
                 float dSpark = abs(vUv.x - uSparkPos);
-                float spark = exp(-dSpark * dSpark * 240.0) * uSparkStrength;
-                float sparkTail = exp(-max(0.0, uSparkPos - vUv.x) * 16.0) * step(vUv.x, uSparkPos) * uSparkStrength * 0.50;
-                float endFade = smoothstep(0.0, 0.025, vUv.x) * smoothstep(1.0, 0.975, vUv.x);
+                float spark = exp(-dSpark * dSpark * 220.0) * uSparkStrength;
+                float sparkTail = exp(-max(0.0, uSparkPos - vUv.x) * 14.0) * step(vUv.x, uSparkPos) * uSparkStrength * 0.52;
+                float endFade = smoothstep(0.0, 0.02, vUv.x) * smoothstep(1.0, 0.98, vUv.x);
+                float revealMask = smoothstep(uMaxRevealU, uMaxRevealU - 0.12, vUv.x);
 
-                vec3 crimson = vec3(0.78, 0.06, 0.14);
-                vec3 warmSpark = vec3(1.0, 0.52, 0.44);
-                vec3 col = mix(crimson, warmSpark, clamp((spark + sparkTail) * 1.15, 0.0, 1.0));
-                float alpha = clamp(((core * 1.25 + halo) * uBaseAlpha + (core + halo) * (spark + sparkTail) * 0.95) * endFade, 0.0, 0.96);
+                vec3 crimson = vec3(0.82, 0.08, 0.16);
+                vec3 rubyGlow = vec3(1.05, 0.24, 0.28);
+                vec3 warmSpark = vec3(1.15, 0.58, 0.48);
+
+                vec3 col = mix(crimson, rubyGlow, bhProx * uBhGlow * 0.75);
+                col = mix(col, warmSpark, clamp((spark + sparkTail) * 1.10, 0.0, 1.0));
+                float baseStr = uBaseAlpha * (1.0 + bhProx * uBhGlow * 0.55);
+                float alpha = clamp(((core * 1.25 + halo) * baseStr + (core + halo) * (spark + sparkTail) * 0.92) * endFade * revealMask, 0.0, 0.96);
                 fragColor = vec4(col, alpha);
             }
             """,
@@ -971,24 +1091,18 @@ class RTX3050Renderer:
             """,
         )
 
-        # 9. Interstellar / Gargantua Black-Hole Shader (Event Horizon, Photon Ring, Lensing Arches, Swirling Accretion Disk)
+        # 9. True 3D Ray-Lensed Interstellar Black-Hole Shader (works from 360-deg camera orbits!)
         self.bh_prog = self.ctx.program(
-            vertex_shader="""
-            #version 330
-            in vec2 in_uv;
-            out vec2 vUv;
-            uniform mat4 uMVP;
-            uniform vec2 uSize;
-            void main() {
-                vUv = in_uv;
-                vec2 p = (in_uv - 0.5) * uSize;
-                gl_Position = uMVP * vec4(p, 0.0, 1.0);
-            }
-            """,
+            vertex_shader=quad_vs,
             fragment_shader="""
             #version 330
             in vec2 vUv;
             out vec4 fragColor;
+            uniform vec3 uCamPos;
+            uniform mat4 uInvVP;
+            uniform mat4 uVP;
+            uniform vec3 uBhPos;
+            uniform float uEhRad;
             uniform float uTime;
             uniform float uAudioGlow;
             uniform float uWarmth;
@@ -1013,68 +1127,112 @@ class RTX3050Renderer:
             }
 
             void main() {
-                vec2 p = (vUv - 0.5) * 2.0;
-                float radialMask = smoothstep(1.0, 0.72, length(p));
-                if (radialMask <= 0.001) discard;
+                vec2 ndc = vUv * 2.0 - 1.0;
+                vec4 pNear = uInvVP * vec4(ndc, -1.0, 1.0);
+                vec4 pFar  = uInvVP * vec4(ndc,  1.0, 1.0);
+                pNear /= pNear.w;
+                pFar  /= pFar.w;
+                vec3 ro = uCamPos;
+                vec3 rd = normalize(pFar.xyz - pNear.xyz);
 
-                // Subtle tilt (-11 deg) matching cinematic Interstellar Gargantua angle
-                float ang = -0.19;
-                vec2 tp = vec2(p.x * cos(ang) - p.y * sin(ang), p.x * sin(ang) + p.y * cos(ang));
+                vec3 C = uBhPos;
+                float t_ca = dot(C - ro, rd);
+                if (t_ca <= 0.1) discard;
 
-                float r = length(tp);
-                float rEh = 0.195;
+                vec3 perp = (ro + rd * t_ca) - C;
+                float b = length(perp);
+                float rSh = uEhRad;
+                if (b > rSh * 6.8) {
+                    // Quick exit unless very shallow hit on horizontal disk plane
+                    vec3 N = normalize(vec3(0.11, 0.99, 0.06));
+                    float dn = dot(rd, N);
+                    if (abs(dn) < 0.015) discard;
+                    float t_d = dot(C - ro, N) / dn;
+                    if (t_d <= 0.1 || length(ro + rd * t_d - C) > rSh * 5.6) discard;
+                }
 
-                // Polar coordinates & swirling plasma time-lapse
-                float theta = atan(tp.y, tp.x);
-                float swirl = fbm(vec2(r * 13.0 - uTime * 0.22, theta * 3.0 + uTime * 0.35));
-                float fineSwirl = fbm(vec2(r * 26.0 - uTime * 0.40, theta * 6.0 - uTime * 0.25));
+                // World-fixed tilted equatorial plane
+                vec3 N = normalize(vec3(0.11, 0.99, 0.06));
+                vec3 basisU = normalize(cross(N, vec3(0.0, 0.0, 1.0)));
+                vec3 basisV = cross(N, basisU);
 
-                // 1. Gravitational Lensing Upper & Lower Bent Light Arches
-                float rLens = length(vec2(tp.x * 0.90, tp.y * 1.10));
-                float upperArch = exp(-pow((rLens - 0.238) / 0.055, 2.0)) * smoothstep(-0.04, 0.11, tp.y);
-                float lowerArch = exp(-pow((rLens - 0.228) / 0.045, 2.0)) * smoothstep(0.04, -0.11, tp.y) * 0.78;
-                float lensPlasma = (0.65 + 0.65 * swirl) * (upperArch + lowerArch);
+                // View-aligned disk axes (so upper/lower lensed arches stay seamless during 180-deg orbit!)
+                vec3 U_view = cross(N, rd);
+                float uLen = length(U_view);
+                U_view = uLen > 1e-4 ? (U_view / uLen) : basisU;
+                vec3 V_view = cross(rd, U_view);
+                float uProj = dot(perp, U_view);
+                float vProj = dot(perp, V_view);
 
-                // 2. Curved Outer Gravitational Light Bands (concentric warped Einstein halos)
-                float outerBand1 = exp(-pow((rLens - 0.36) / 0.045, 2.0)) * (0.4 + 0.6 * fineSwirl) * 0.42;
-                float outerBand2 = exp(-pow((rLens - 0.52) / 0.075, 2.0)) * (0.3 + 0.7 * swirl) * 0.24;
+                float thetaView = atan(vProj, uProj);
+                float swirl = fbm(vec2(b * 1.85 - uTime * 0.22, thetaView * 2.8 + uTime * 0.34));
+                float fineSwirl = fbm(vec2(b * 3.60 - uTime * 0.38, thetaView * 5.5 - uTime * 0.22));
 
-                // 3. Horizontal Swirling Accretion Disk (crosses in front of shadow on lower half)
-                vec2 dCoord = vec2(tp.x, tp.y * 5.2);
-                float rDisk = length(dCoord);
-                float dAngle = atan(dCoord.y, dCoord.x) + 2.8 / (rDisk + 0.22) - uTime * 0.52;
-                float diskTex = fbm(vec2(rDisk * 14.0, dAngle * 2.5));
-                float diskRings = 0.55 + 0.45 * sin(rDisk * 38.0 - uTime * 1.5 + diskTex * 3.0);
-                float diskBand = exp(-pow((rDisk - 0.38) / 0.22, 2.0)) * smoothstep(0.92, 0.52, rDisk);
-                // Occlude back half of disk behind black hole shadow while keeping front arc visible
-                float frontMask = mix(smoothstep(rEh - 0.015, rEh + 0.035, r), 1.0, smoothstep(0.045, -0.025, tp.y));
-                float doppler = 1.0 - 0.26 * clamp(tp.x, -1.0, 1.0);
-                float diskIntensity = diskBand * diskRings * (0.55 + 0.75 * diskTex) * frontMask * doppler;
+                // 1. Direct 3D Equatorial Accretion Disk
+                float denom = dot(rd, N);
+                float t_disk = abs(denom) > 1e-4 ? (dot(C - ro, N) / denom) : -1.0;
+                float diskIntensity = 0.0;
+                float frontDiskOverShadow = 0.0;
+                if (t_disk > 0.1) {
+                    vec3 dp = (ro + rd * t_disk) - C;
+                    float rDisk = length(dp);
+                    if (rDisk < rSh * 5.5) {
+                        float phi = atan(dot(dp, basisV), dot(dp, basisU));
+                        float twist = phi + 2.8 / (rDisk * 0.45 + 0.30) - uTime * 0.50;
+                        float dTex = fbm(vec2(rDisk * 1.6, twist * 1.8));
+                        float dRings = 0.72 + 0.28 * sin(rDisk * 3.8 - uTime * 1.2 + dTex * 2.4);
+                        float dBand = exp(-pow((rDisk - rSh * 2.15) / (rSh * 1.05), 2.0))
+                                    * smoothstep(rSh * 5.4, rSh * 2.9, rDisk)
+                                    * smoothstep(rSh * 0.96, rSh * 1.16, rDisk);
+                        float isFront = (t_disk < t_ca) ? 1.0 : smoothstep(rSh * 0.95, rSh * 1.22, b);
+                        float doppler = 1.0 - 0.22 * clamp(dot(dp, U_view) / (rSh * 3.0), -1.0, 1.0);
+                        diskIntensity = dBand * dRings * (0.52 + 0.68 * dTex) * isFront * doppler * 0.88;
+                        if (t_disk < t_ca) {
+                            frontDiskOverShadow = clamp(diskIntensity * 1.35, 0.0, 1.0);
+                        }
+                    }
+                }
 
-                // 4. Razor-Fine Photon Ring (delicate Gargantua rim)
-                float photonRing = exp(-pow((r - (rEh + 0.005)) / 0.0038, 2.0)) * (0.68 + 0.25 * uAudioGlow);
+                // 2. Gravitationally Lensed Upper & Lower Light Arches (curved bent back-of-disk)
+                float upperArch = exp(-pow((b - rSh * 1.24) / (rSh * 0.26), 2.0)) * smoothstep(-rSh * 0.18, rSh * 0.46, vProj);
+                float lowerArch = exp(-pow((b - rSh * 1.18) / (rSh * 0.22), 2.0)) * smoothstep( rSh * 0.18, -rSh * 0.46, vProj) * 0.78;
+                float lensPlasma = (0.62 + 0.68 * swirl) * (upperArch + lowerArch);
 
-                // Color palette: warm amber-gold core -> dusty rose -> cosmic violet outer arcs
+                // 3. Curved Concentric Outer Einstein Light Bands
+                float outerBand1 = exp(-pow((b - rSh * 1.88) / (rSh * 0.24), 2.0)) * (0.4 + 0.6 * fineSwirl) * 0.40;
+                float outerBand2 = exp(-pow((b - rSh * 2.65) / (rSh * 0.38), 2.0)) * (0.3 + 0.7 * swirl) * 0.22;
+
+                // 4. Razor-Fine Photon Ring right on Event Horizon Boundary
+                float photonRing = exp(-pow((b - rSh * 1.028) / (rSh * 0.015), 2.0)) * (0.58 + 0.20 * uAudioGlow);
+
+                // Cosmic Color Palette: warm amber-gold core -> dusty rose -> cosmic violet outer arcs
                 vec3 amberGold = vec3(1.42, 0.80, 0.42);
                 vec3 roseGold  = vec3(1.10, 0.46, 0.62);
                 vec3 violetArc = vec3(0.54, 0.34, 0.90);
 
-                vec3 plasmaCol = mix(violetArc, roseGold, smoothstep(0.25, 0.70, swirl + uWarmth * 0.2));
-                plasmaCol = mix(plasmaCol, amberGold, smoothstep(0.32, 0.88, diskIntensity + lensPlasma * 0.55));
+                vec3 plasmaCol = mix(violetArc, roseGold, smoothstep(0.25, 0.72, swirl + uWarmth * 0.2));
+                plasmaCol = mix(plasmaCol, amberGold, smoothstep(0.32, 0.86, diskIntensity + lensPlasma * 0.55));
 
-                vec3 lightCol = plasmaCol * (diskIntensity * 1.25 + lensPlasma * 0.92)
+                vec3 lightCol = plasmaCol * (diskIntensity * 1.28 + lensPlasma * 0.92)
                               + violetArc * (outerBand1 + outerBand2)
-                              + vec3(1.45, 0.96, 0.66) * photonRing;
+                              + vec3(1.48, 0.98, 0.68) * photonRing;
 
-                // 5. Event Horizon Shadow Core (eclipses background stars & nebula)
-                float ehShadow = smoothstep(rEh + 0.009, rEh - 0.006, r);
-                // Keep front accretion disk glowing seamlessly across the lower shadow core
-                float frontDiskOverShadow = clamp(diskIntensity * smoothstep(0.035, -0.025, tp.y) * 1.25, 0.0, 1.0);
+                // 5. Spherical Event Horizon Shadow Core + Analytical Depth for 3D Occlusion
+                float ehShadow = smoothstep(rSh * 1.04, rSh * 0.95, b);
                 float shadowMask = ehShadow * (1.0 - frontDiskOverShadow);
 
                 vec3 finalCol = mix(lightCol, vec3(0.004, 0.004, 0.012), shadowMask);
                 float lightAlpha = clamp((diskIntensity + lensPlasma + photonRing + outerBand1 + outerBand2) * 0.95, 0.0, 1.0);
-                float alpha = clamp(max(shadowMask, lightAlpha), 0.0, 1.0) * radialMask;
+                float alpha = clamp(max(shadowMask, lightAlpha), 0.0, 1.0);
+                if (alpha <= 0.004) discard;
+
+                // Write depth ONLY for dark shadow center (at sphere distance) so anything in front renders crisp!
+                if (shadowMask > 0.35) {
+                    vec4 hitClip = uVP * vec4(ro + rd * max(0.2, t_ca - rSh * 0.4), 1.0);
+                    gl_FragDepth = (hitClip.z / hitClip.w) * 0.5 + 0.5;
+                } else {
+                    gl_FragDepth = 0.9995;
+                }
 
                 fragColor = vec4(finalCol * (1.0 + uAudioGlow * 0.14), alpha);
             }
@@ -1164,66 +1322,82 @@ class RTX3050Renderer:
             {"z":   4.0, "y": -1.2, "size": (38.0,   7.5), "alpha": 0.038, "speed": 0.065, "seed": 13.7, "ca": (0.30, 0.23, 0.47), "cb": (0.69, 0.42, 0.56)},
         ]
 
-        # Static solid black cliffs + guy + girl body meshes merged into minimal draw calls
-        rng = np.random.default_rng(301)
-        static_parts = []
-        for side in (-1.0, 1.0):
-            v, i = build_box(20.0, 1.2, 6.4)
-            static_parts.append(transform_mesh(v, i, mat4_trs((side * 18.6, -0.6, 0.0))))
-            v, i = build_box(19.4, 28.0, 5.6)
-            static_parts.append(transform_mesh(v, i, mat4_trs((side * 18.8, -14.6, -0.1))))
-            for _ in range(10):
-                bw = float(1.6 + rng.random() * 3.4)
-                bh = float(0.8 + rng.random() * 4.8)
-                bd = float(1.8 + rng.random() * 3.8)
-                v, i = build_box(bw, bh, bd)
-                m = mat4_trs(
-                    (side * float(9.3 + rng.random() * 7.5), -0.7 - float(rng.random() * 12.0), float((rng.random() - 0.5) * 4.2)),
-                    (0.0, 0.0, float((rng.random() - 0.5) * 0.12)),
-                )
-                static_parts.append(transform_mesh(v, i, m))
+        # 1. Left Cliff + Standing Girl Legs + Separate Right Cliff & Reveal Boy Body (symmetric clean cliffs)
+        def build_cliff_slabs(side: float, z_c: float = 4.0) -> list[tuple[np.ndarray, np.ndarray]]:
+            parts = []
+            # Clean tapered rocky plateau shelf centered around X = ±8.5, Z = z_c (Y = 0.0 top)
+            v, i = build_box(18.0, 0.55, 5.2)
+            parts.append(transform_mesh(v, i, mat4_trs((side * 17.0, -0.275, z_c))))
+            v, i = build_box(17.6, 28.0, 4.8)
+            parts.append(transform_mesh(v, i, mat4_trs((side * 17.2, -14.4, z_c))))
+            # Dramatic rocky jutting nose / cliff pinnacle descending into chasm
+            v, i = build_cylinder(0.32, 3.6, 12.0, seg_u=10)
+            parts.append(transform_mesh(v, i, mat4_trs((side * 10.1, -6.2, z_c), (0.0, 0.0, side * 0.36))))
+            # Organic outer rocky slope rising softly toward far side
+            v, i = build_box(12.0, 1.4, 5.0)
+            parts.append(transform_mesh(v, i, mat4_trs((side * 19.5, 0.15, z_c), (0.0, 0.0, side * 0.08))))
+            return parts
 
-        # Guy silhouette on right cliff (9.12, 0, 0.15)
-        gm = mat4_trs((9.12, 0.0, 0.15))
-        for z_off in (-0.08, 0.08):
-            v, i = build_capsule(0.068, 0.82)
-            static_parts.append(transform_mesh(v, i, gm @ mat4_trs((0.0, 0.45, z_off))))
-        v, i = build_capsule(0.165, 0.58)
-        static_parts.append(transform_mesh(v, i, gm @ mat4_trs((0.0, 1.15, 0.0))))
-        v, i = build_cylinder(0.16, 0.24, 0.62)
-        static_parts.append(transform_mesh(v, i, gm @ mat4_trs((0.02, 0.75, 0.0))))
-        v, i = build_uv_sphere(0.145)
-        static_parts.append(transform_mesh(v, i, gm @ mat4_trs((-0.02, 1.66, 0.0), scale=(0.95, 1.08, 0.94))))
+        left_parts = build_cliff_slabs(-1.0)
+        # Standing Girl legs + delicate boots + static downward left arm at GIRL_POS (-8.5, 0.0, 4.0)
+        fm = mat4_trs(tuple(float(x) for x in GIRL_POS))
+        for z_off in (-0.07, 0.07):
+            v, i = build_capsule(0.052, 0.72)
+            left_parts.append(transform_mesh(v, i, fm @ mat4_trs((0.0, 0.39, z_off))))
+        v, i = build_cylinder(0.10, 0.22, 0.44, seg_u=14)
+        left_parts.append(transform_mesh(v, i, fm @ mat4_trs((0.0, 0.62, 0.0))))
+        v, i = build_capsule(0.036, 0.42)
+        left_parts.append(transform_mesh(v, i, fm @ mat4_trs((-0.05, 0.92, -0.14), (0.08, 0.0, -0.18))))
+        v, i = build_capsule(0.035, 0.36)
+        left_parts.append(transform_mesh(v, i, fm @ mat4_trs((0.12, 1.08, 0.10), (0.0, 0.0, -0.58))))
 
-        # Girl static legs & arms at (-9.12, 0, 0.15)
-        fm = mat4_trs((-9.12, 0.0, 0.15))
-        for z_off in (-0.075, 0.075):
-            v, i = build_capsule(0.062, 0.34)
-            static_parts.append(transform_mesh(v, i, fm @ mat4_trs((0.24, 0.07, z_off), (0, 0, -math.pi * 0.46))))
-            v, i = build_capsule(0.048, 0.38)
-            static_parts.append(transform_mesh(v, i, fm @ mat4_trs((0.47, -0.18, z_off), (0, 0, 0.12))))
-        v, i = build_capsule(0.040, 0.40)
-        static_parts.append(transform_mesh(v, i, fm @ mat4_trs((-0.14, 0.24, -0.11), (0, 0, -0.52))))
-        v, i = build_capsule(0.040, 0.38)
-        static_parts.append(transform_mesh(v, i, fm @ mat4_trs((0.18, 0.34, 0.11), (0, 0, 0.65))))
-
-        sv, si = merge_meshes(static_parts)
-        self.static_vao = self.ctx.vertex_array(
+        lv, li = merge_meshes(left_parts)
+        self.left_cliff_vao = self.ctx.vertex_array(
             self.sil_prog,
-            [(self.ctx.buffer(sv.tobytes()), "3f", "in_pos")],
-            self.ctx.buffer(si.tobytes()),
+            [(self.ctx.buffer(lv.tobytes()), "3f", "in_pos")],
+            self.ctx.buffer(li.tobytes()),
         )
 
-        # Girl dynamic torso + head mesh (animated slight breathing)
+        # Right Cliff (symmetrical cliff across chasm, shown only after rounding black hole)
+        rc_parts = build_cliff_slabs(1.0, z_c=float(BOY_POS[2]))
+        rcv, rci = merge_meshes(rc_parts)
+        self.right_cliff_vao = self.ctx.vertex_array(
+            self.sil_prog,
+            [(self.ctx.buffer(rcv.tobytes()), "3f", "in_pos")],
+            self.ctx.buffer(rci.tobytes()),
+        )
+
+        # Stationary Standing Boy Silhouette (kept completely secret behind cliff brow until ridge reveal)
+        boy_parts = []
+        gm = mat4_trs(tuple(float(x) for x in BOY_POS))
+        for z_off in (-0.075, 0.075):
+            v, i = build_capsule(0.064, 0.80)
+            boy_parts.append(transform_mesh(v, i, gm @ mat4_trs((0.0, 0.43, z_off))))
+        v, i = build_capsule(0.155, 0.56)
+        boy_parts.append(transform_mesh(v, i, gm @ mat4_trs((0.0, 1.12, 0.0))))
+        v, i = build_cylinder(0.15, 0.22, 0.58)
+        boy_parts.append(transform_mesh(v, i, gm @ mat4_trs((0.02, 0.74, 0.0))))
+        for z_off in (-0.16, 0.16):
+            v, i = build_capsule(0.040, 0.48)
+            boy_parts.append(transform_mesh(v, i, gm @ mat4_trs((-0.02, 1.00, z_off), (0.0, 0.0, 0.08))))
+        v, i = build_uv_sphere(0.138)
+        boy_parts.append(transform_mesh(v, i, gm @ mat4_trs((-0.02, 1.60, 0.0), scale=(0.95, 1.08, 0.94))))
+
+        bv, bi = merge_meshes(boy_parts)
+        self.boy_body_vao = self.ctx.vertex_array(
+            self.sil_prog,
+            [(self.ctx.buffer(bv.tobytes()), "3f", "in_pos")],
+            self.ctx.buffer(bi.tobytes()),
+        )
+
+        # Girl standing dynamic upper torso + head mesh (gentle breathing from waist Y=0.78 up to 1.64)
         torso_parts = []
-        v, i = build_capsule(0.135, 0.44)
-        torso_parts.append(transform_mesh(v, i, mat4_trs((0.0, 0.28, 0.0))))
-        v, i = build_cylinder(0.04, 0.24, 0.34)
-        torso_parts.append(transform_mesh(v, i, mat4_trs((0.03, 0.06, 0.0))))
-        v, i = build_cylinder(0.042, 0.052, 0.13)
-        torso_parts.append(transform_mesh(v, i, mat4_trs((0.02, 0.58, 0.0))))
-        v, i = build_uv_sphere(0.135)
-        torso_parts.append(transform_mesh(v, i, mat4_trs((0.04, 0.72, 0.0), scale=(0.95, 1.07, 0.94))))
+        v, i = build_capsule(0.125, 0.42)
+        torso_parts.append(transform_mesh(v, i, mat4_trs((0.0, 0.25, 0.0))))
+        v, i = build_cylinder(0.040, 0.050, 0.13)
+        torso_parts.append(transform_mesh(v, i, mat4_trs((0.01, 0.54, 0.0))))
+        v, i = build_uv_sphere(0.132)
+        torso_parts.append(transform_mesh(v, i, mat4_trs((0.02, 0.68, 0.0), scale=(0.95, 1.07, 0.94))))
         tv, ti = merge_meshes(torso_parts)
         self.girl_torso_vao = self.ctx.vertex_array(
             self.sil_prog,
@@ -1237,27 +1411,21 @@ class RTX3050Renderer:
         self.hair_seg1_vao = self.ctx.vertex_array(
             self.sil_prog, [(self.ctx.buffer(v1.tobytes()), "3f", "in_pos")], self.ctx.buffer(i1.tobytes())
         )
-        v2, i2 = build_cylinder(0.032, 0.002, 0.32)
-        v2, i2 = transform_mesh(v2, i2, mat4_trs((0.0, -0.16, 0.0)))
+        v2, i2 = build_cylinder(0.032, 0.002, 0.34)
+        v2, i2 = transform_mesh(v2, i2, mat4_trs((0.0, -0.17, 0.0)))
         self.hair_seg2_vao = self.ctx.vertex_array(
             self.sil_prog, [(self.ctx.buffer(v2.tobytes()), "3f", "in_pos")], self.ctx.buffer(i2.tobytes())
         )
 
-        # Guy dynamic coat tail
-        cv, ci = build_box(0.24, 0.48, 0.22)
-        self.coat_vao = self.ctx.vertex_array(
-            self.sil_prog, [(self.ctx.buffer(cv.tobytes()), "3f", "in_pos")], self.ctx.buffer(ci.tobytes())
-        )
-
         # Cosmic Stars + Dust VAOs
         srng = np.random.default_rng(4242)
-        n_stars = 540
+        n_stars = 580
         s_pos = np.zeros((n_stars, 3), dtype=np.float32)
         s_seed = np.zeros((n_stars, 2), dtype=np.float32)
         s_col = np.zeros((n_stars, 3), dtype=np.float32)
         pal = np.array([[0.93, 0.95, 1.0], [0.82, 0.78, 1.0], [1.0, 0.83, 0.89], [0.77, 0.86, 1.0]], dtype=np.float32)
         for k in range(n_stars):
-            is_void = k >= 410
+            is_void = k >= 430
             s_pos[k] = [(srng.random() - 0.5) * 230.0, (-42.0 + srng.random() * 38.0) if is_void else (2.5 + srng.random() * 88.0), -98.0 - srng.random() * 14.0]
             s_seed[k] = [srng.random() * 6.283, (0.6 + srng.random() * 0.6) if is_void else (0.8 + srng.random() * 1.3)]
             s_col[k] = pal[int(srng.random() * len(pal))]
@@ -1270,7 +1438,7 @@ class RTX3050Renderer:
             ],
         )
 
-        # Opening glow sparkles & neon-tinted motes (220 total from t=0)
+        # Floating cosmic dust motes & sparkles around Girl + black-hole corridor + far side
         n_dust = 220
         d_pos = np.zeros((n_dust, 3), dtype=np.float32)
         d_seed = np.zeros((n_dust, 2), dtype=np.float32)
@@ -1284,9 +1452,9 @@ class RTX3050Renderer:
         for k in range(n_dust):
             near = k < 72
             d_pos[k] = [
-                (-12.6 + srng.random() * 7.2) if near else ((srng.random() - 0.5) * 32.0),
-                (-1.0 + srng.random() * 5.0) if near else (-10.0 + srng.random() * 21.0),
-                (-3.0 + srng.random() * 6.5) if near else (-44.0 + srng.random() * 62.0),
+                (-11.5 + srng.random() * 6.5) if near else ((srng.random() - 0.5) * 28.0),
+                (-0.6 + srng.random() * 4.5) if near else (-6.0 + srng.random() * 16.0),
+                (1.0 + srng.random() * 6.0) if near else (-38.0 + srng.random() * 48.0),
             ]
             d_seed[k] = [srng.random() * 6.283, 0.6 + srng.random() * 1.2]
             d_col[k] = d_pal[int(srng.random() * len(d_pal))]
@@ -1299,29 +1467,29 @@ class RTX3050Renderer:
             ],
         )
 
-        # Interstellar Black Hole Billboard VAO + Warped Orbital Star-Trail Arcs
-        self.bh_vao = self.ctx.simple_vertex_array(self.bh_prog, self.mist_vbo, "in_uv")
+        # Interstellar Fullscreen 3D Black-Hole VAO + Warped Orbital Star-Trail Arcs
+        self.bh_vao = self.ctx.simple_vertex_array(self.bh_prog, self.quad_vbo, "in_pos")
 
-        # 64 curved warped star-trail arcs orbiting the black hole at z = -66..-82
+        # 64 curved warped star-trail arcs orbiting 3D BH_CENTER
         trng = np.random.default_rng(707)
         t_pos = []
         t_alp = []
         for _ in range(64):
-            rad = float(14.0 + trng.random() * 34.0)
+            rad = float(10.0 + trng.random() * 24.0)
             a0 = float(trng.random() * 6.283)
             span = float(0.28 + trng.random() * 0.55)
-            z_arc = float(-64.0 - trng.random() * 18.0)
-            squash = float(0.78 + trng.random() * 0.25)
+            z_arc = float(BH_CENTER[2] - 18.0 - trng.random() * 14.0)
+            squash = float(0.76 + trng.random() * 0.26)
             segs_arc = 22
             for s_i in range(segs_arc):
                 u0 = s_i / segs_arc
                 u1 = (s_i + 1) / segs_arc
                 th0 = a0 + u0 * span
                 th1 = a0 + u1 * span
-                t_pos.append([math.cos(th0) * rad, 2.2 + math.sin(th0) * rad * squash, z_arc])
-                t_pos.append([math.cos(th1) * rad, 2.2 + math.sin(th1) * rad * squash, z_arc])
-                t_alp.append(math.sin(u0 * math.pi) * 0.20)
-                t_alp.append(math.sin(u1 * math.pi) * 0.20)
+                t_pos.append([math.cos(th0) * rad, float(BH_CENTER[1]) + math.sin(th0) * rad * squash, z_arc])
+                t_pos.append([math.cos(th1) * rad, float(BH_CENTER[1]) + math.sin(th1) * rad * squash, z_arc])
+                t_alp.append(math.sin(u0 * math.pi) * 0.18)
+                t_alp.append(math.sin(u1 * math.pi) * 0.18)
         self.trail_vao = self.ctx.vertex_array(
             self.trail_prog,
             [
@@ -1330,7 +1498,7 @@ class RTX3050Renderer:
             ],
         )
 
-        # Choreographed Diagonal Shooting Stars across the 60s timeline (own VAO bound to meteor_prog)
+        # Choreographed Diagonal Shooting Stars across the 60s timeline
         self.meteor_vao = self.ctx.simple_vertex_array(self.meteor_prog, self.mist_vbo, "in_uv")
         self.meteors = [
             {"t0": 1.8,  "dur": 1.50, "start": (-8.0,  11.5, -44.0), "dir": (0.80, -0.60, 0.0), "spd": 22.0, "len": 8.5,  "w": 0.62, "col": (0.94, 0.88, 1.0)},
@@ -1340,23 +1508,29 @@ class RTX3050Renderer:
             {"t0": 25.0, "dur": 1.55, "start": ( -8.0, 21.0, -68.0), "dir": (0.76, -0.65, 0.0), "spd": 32.0, "len": 11.5, "w": 0.76, "col": (0.90, 0.84, 1.0)},
             {"t0": 30.8, "dur": 1.50, "start": ( 16.0, 19.0, -64.0), "dir": (-0.82,-0.57, 0.0), "spd": 30.0, "len": 10.5, "w": 0.72, "col": (1.0,  0.76, 0.88)},
             {"t0": 36.4, "dur": 1.55, "start": (-16.0, 17.0, -60.0), "dir": (0.85, -0.52, 0.0), "spd": 29.0, "len": 10.0, "w": 0.70, "col": (0.86, 0.94, 1.0)},
-            {"t0": 41.8, "dur": 1.45, "start": (  4.0, 14.0, -52.0), "dir": (-0.79,-0.61, 0.0), "spd": 26.0, "len": 9.0,  "w": 0.65, "col": (1.0,  0.86, 0.94)},
-            {"t0": 47.4, "dur": 1.45, "start": (-10.0, 11.5, -48.0), "dir": (0.86, -0.51, 0.0), "spd": 25.0, "len": 8.5,  "w": 0.62, "col": (0.95, 0.90, 1.0)},
+            {"t0": 41.8, "dur": 1.45, "start": (-12.0, 12.5, -48.0), "dir": (0.79, -0.61, 0.0), "spd": 26.0, "len": 9.0,  "w": 0.65, "col": (1.0,  0.86, 0.94)},
+            {"t0": 47.4, "dur": 1.45, "start": (  2.0, 11.5,  32.0), "dir": (0.86, -0.51, 0.0), "spd": 24.0, "len": 8.5,  "w": 0.62, "col": (0.95, 0.90, 1.0)},
             {"t0": 53.0, "dur": 1.70, "start": (-18.0, 22.0, -70.0), "dir": (0.81, -0.58, 0.0), "spd": 32.0, "len": 13.0, "w": 0.85, "col": (1.0,  0.80, 0.94)},
             {"t0": 56.2, "dur": 1.70, "start": ( 18.0, 24.0, -72.0), "dir": (-0.80,-0.60, 0.0), "spd": 32.0, "len": 13.0, "w": 0.85, "col": (0.86, 0.92, 1.0)},
         ]
 
-        # Red string catenary ribbon (240 segments)
-        segs = 240
+        # 3D Billboarded Red String Ribbon (320 segments along RED_STRING_PTS)
+        segs = 320
         r_pos = np.zeros(((segs + 1) * 2, 3), dtype=np.float32)
+        r_tang = np.zeros(((segs + 1) * 2, 3), dtype=np.float32)
         r_uv = np.zeros(((segs + 1) * 2, 2), dtype=np.float32)
         r_idx = []
+        du = 0.0025
         for i in range(segs + 1):
             u = i / segs
-            x = -8.92 + (17.84 * u)
-            yb = (0.46 + 0.50 * u) - 0.72 * math.sin(u * math.pi)
+            pt = eval_vec3_spline(RED_STRING_PTS, u)
+            p_prev = eval_vec3_spline(RED_STRING_PTS, max(0.0, u - du))
+            p_next = eval_vec3_spline(RED_STRING_PTS, min(1.0, u + du))
+            tang = p_next - p_prev
+            tang /= np.linalg.norm(tang) + 1e-8
             for s in range(2):
-                r_pos[i * 2 + s] = [x, yb, 0.16]
+                r_pos[i * 2 + s] = pt
+                r_tang[i * 2 + s] = tang
                 r_uv[i * 2 + s] = [u, float(s)]
             if i < segs:
                 a = i * 2
@@ -1365,6 +1539,7 @@ class RTX3050Renderer:
             self.string_prog,
             [
                 (self.ctx.buffer(r_pos.tobytes()), "3f", "in_pos"),
+                (self.ctx.buffer(r_tang.tobytes()), "3f", "in_tang"),
                 (self.ctx.buffer(r_uv.tobytes()), "2f", "in_uv"),
             ],
             self.ctx.buffer(np.array(r_idx, dtype=np.uint32).tobytes()),
@@ -1510,10 +1685,11 @@ class RTX3050Renderer:
 
         cam_pos = eval_timed_spline(CAM_POS_KEYS, t)
         cam_look = eval_timed_spline(CAM_LOOK_KEYS, t)
-        proj = mat4_perspective(44.0, WIDTH / float(HEIGHT), 0.1, 360.0)
+        proj = mat4_perspective(50.0, WIDTH / float(HEIGHT), 0.1, 360.0)
         view = mat4_look_at(cam_pos, cam_look)
         vp = proj @ view
         vp_bytes = vp.T.tobytes()
+        inv_vp = np.linalg.inv(vp).astype(np.float32)
 
         # --- Pass 1: HDR 3D Scene ---
         self.scene_fbo.use()
@@ -1574,84 +1750,107 @@ class RTX3050Renderer:
                 self.meteor_prog["uColor"].value = met["col"]
                 self.meteor_vao.render(moderngl.TRIANGLE_STRIP)
 
-        # 1d. Warped Orbital Star-Trail Arcs + Interstellar Black-Hole Centerpiece
+        # 1d. Warped Orbital Star-Trail Arcs + True 3D Ray-Lensed Black-Hole Centerpiece
         self.ctx.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE)
-        # Rotate star trails gently over time around the black hole axis
-        trail_rot = mat4_trs((0.0, 2.2, 0.0)) @ mat4_trs((0.0, 0.0, 0.0), (0.0, 0.0, t * 0.025)) @ mat4_trs((0.0, -2.2, 0.0))
+        trail_rot = (
+            mat4_trs((0.0, float(BH_CENTER[1]), float(BH_CENTER[2])))
+            @ mat4_trs((0.0, 0.0, 0.0), (0.0, 0.0, t * 0.025))
+            @ mat4_trs((0.0, -float(BH_CENTER[1]), -float(BH_CENTER[2])))
+        )
         self.trail_prog["uVP"].write((vp @ trail_rot).T.tobytes())
         self.trail_prog["uTime"].value = t
         self.trail_prog["uFade"].value = 0.55 + 0.45 * smoothstep(4.0, 24.0, t)
         self.trail_vao.render(moderngl.LINES)
 
+        self.ctx.enable(moderngl.DEPTH_TEST)
+        self.ctx.depth_mask = True
         self.ctx.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA)
-        bh_mvp = vp @ mat4_trs((0.0, 2.2, -58.0))
-        self.bh_prog["uMVP"].write(bh_mvp.T.tobytes())
-        self.bh_prog["uSize"].value = (82.0, 82.0)
+        self.bh_prog["uCamPos"].value = tuple(float(x) for x in cam_pos)
+        self.bh_prog["uInvVP"].write(inv_vp.T.tobytes())
+        self.bh_prog["uVP"].write(vp_bytes)
+        self.bh_prog["uBhPos"].value = tuple(float(x) for x in BH_CENTER)
+        self.bh_prog["uEhRad"].value = BH_EH_RAD
         self.bh_prog["uTime"].value = t
         self.bh_prog["uAudioGlow"].value = aud["rms"] * 0.65 + aud["kick_imp"] * 0.35
         self.bh_prog["uWarmth"].value = smoothstep(14.0, 52.0, t)
         self.bh_vao.render(moderngl.TRIANGLE_STRIP)
 
-        # 1e. Solid Black Shadow Silhouettes & Cliffs
+        # 1e. Solid Black Shadow Silhouettes, Cliffs, Ridge Occluder & Revealed Boy
         self.ctx.disable(moderngl.BLEND)
         self.ctx.enable(moderngl.DEPTH_TEST)
         self.ctx.depth_mask = True
 
+        ident = np.eye(4, dtype=np.float32)
+        ident_bytes = ident.T.tobytes()
+        self.sil_prog["uCamPos"].value = tuple(float(x) for x in cam_pos)
+        self.sil_prog["uModel"].write(ident_bytes)
         self.sil_prog["uMVP"].write(vp_bytes)
-        self.static_vao.render(moderngl.TRIANGLES)
+        self.left_cliff_vao.render(moderngl.TRIANGLES)
 
-        # Girl torso + swaying hair strands
-        torso_m = mat4_trs((-9.12, 0.0, 0.15)) @ mat4_trs((0.0, 0.25, 0.0), (0.0, 0.0, -0.12 + math.sin(t * 1.2) * 0.014))
+        # Keep Right Cliff hidden until camera rounds BH (~46.7s),
+        # and Boy hidden below his hill brow until rising into the reveal (~49.0s -> 50.65s)!
+        if t >= 46.7:
+            self.right_cliff_vao.render(moderngl.TRIANGLES)
+        if t >= 49.05:
+            self.boy_body_vao.render(moderngl.TRIANGLES)
+
+        # Girl standing torso + gently blowing hair strands
+        torso_m = (
+            mat4_trs((float(GIRL_POS[0]), 0.78, float(GIRL_POS[2])))
+            @ mat4_trs((0.0, 0.0, 0.0), (0.0, 0.0, -0.05 + math.sin(t * 1.1) * 0.012))
+        )
+        self.sil_prog["uModel"].write(torso_m.T.tobytes())
         self.sil_prog["uMVP"].write((vp @ torso_m).T.tobytes())
         self.girl_torso_vao.render(moderngl.TRIANGLES)
 
         for i in range(9):
-            base_z = -0.18 - (i % 3) * 0.07
-            wave = math.sin(t * 2.6 + i * 0.72) * (0.055 + aud["mid"] * 0.04)
+            base_z = -0.14 - (i % 3) * 0.065
+            wave = math.sin(t * 2.5 + i * 0.72) * (0.05 + aud["mid"] * 0.035)
             strand_m = torso_m @ mat4_trs(
-                (-0.04 - (i % 3) * 0.02, 0.76 - i * 0.012, ((i - 4) / 4.5) * 0.10),
+                (-0.05 - (i % 3) * 0.018, 0.70 - i * 0.011, ((i - 4) / 4.5) * 0.09),
                 (0.0, 0.0, base_z + wave),
             )
+            self.sil_prog["uModel"].write(strand_m.T.tobytes())
             self.sil_prog["uMVP"].write((vp @ strand_m).T.tobytes())
             self.hair_seg1_vao.render(moderngl.TRIANGLES)
 
-            tip_m = strand_m @ mat4_trs((0.0, -0.22, 0.0), (0.0, 0.0, -0.14 + math.sin(t * 3.6 + i * 0.72 - 0.8) * 0.065))
+            tip_m = strand_m @ mat4_trs((0.0, -0.22, 0.0), (0.0, 0.0, -0.14 + math.sin(t * 3.5 + i * 0.72 - 0.8) * 0.06))
+            self.sil_prog["uModel"].write(tip_m.T.tobytes())
             self.sil_prog["uMVP"].write((vp @ tip_m).T.tobytes())
             self.hair_seg2_vao.render(moderngl.TRIANGLES)
 
-        # Guy subtle coat tail sway
-        coat_m = mat4_trs((9.12, 0.0, 0.15)) @ mat4_trs((0.12, 0.68, 0.0), (0.0, 0.0, 0.14 + math.sin(t * 2.2) * 0.045))
-        self.sil_prog["uMVP"].write((vp @ coat_m).T.tobytes())
-        self.coat_vao.render(moderngl.TRIANGLES)
-
-        # 1e. Delicate Crimson Red String + Traveling Warm Spark (0:45-0:54 synced to camera tracking!)
+        # 1f. Delicate Crimson Red String (curves around Black Hole -> Boy reveal)
         self.ctx.enable(moderngl.BLEND)
         self.ctx.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA)
         self.ctx.depth_mask = False
 
-        dist_factor = clamp(float(cam_pos[2]) / 54.0, 0.18, 1.05)
         self.string_prog["uVP"].write(vp_bytes)
         self.string_prog["uTime"].value = t
-        self.string_prog["uHalfWidth"].value = 0.044 * (0.36 + 0.64 * dist_factor)
-        self.string_prog["uBaseAlpha"].value = 0.28 + 0.44 * smoothstep(8.0, 48.0, t) + aud["mid"] * 0.08
-
+        self.string_prog["uNearPx"].value = 2.8
+        self.string_prog["uFarPx"].value = 1.9
+        self.string_prog["uBaseAlpha"].value = 0.42 + 0.40 * smoothstep(8.0, 44.0, t) + aud["mid"] * 0.08
+        self.string_prog["uBhGlow"].value = smoothstep(42.5, 45.2, t) * (1.0 - smoothstep(48.8, 53.5, t))
         if t < 44.5:
-            # Gentle early ambient drift pulse across 18s-44s
-            if t >= 18.0:
-                cyc = ((t - 18.0) % 6.0) / 6.0
-                spark_pos = -0.05 + cyc * 1.12
-                spark_str = 0.25 + 0.25 * smoothstep(18.0, 42.0, t)
+            self.string_prog["uMaxRevealU"].value = 0.50
+        elif t <= 49.5:
+            self.string_prog["uMaxRevealU"].value = 0.50 + 0.54 * smoothstep(44.5, 49.5, t)
+        else:
+            self.string_prog["uMaxRevealU"].value = 1.06
+
+        if t < 43.0:
+            if t >= 12.0:
+                cyc = ((t - 12.0) % 6.5) / 6.5
+                spark_pos = -0.05 + cyc * 0.55
+                spark_str = 0.28 + 0.18 * smoothstep(12.0, 42.0, t)
             else:
                 spark_pos, spark_str = -0.3, 0.0
-        elif t <= 53.8:
-            # Ending 0:45-0:54 tracking shot: spark travels 1:1 with the drone camera across the gap!
-            u_track = clamp((t - 45.0) / 8.2, 0.0, 1.0)
-            spark_pos = u_track
+        elif t <= 51.0:
+            # 43.0s -> 51.0s continuous journey: spark guides lens past black hole, over ridge, to Boy reveal!
+            spark_pos = clamp((t - 43.15) / 7.55, 0.0, 1.0)
             spark_str = 0.95 + aud["kick_imp"] * 0.30
         else:
-            # Soft warm afterglow pulse settling on the wide shot
-            spark_pos = 1.0 - clamp((t - 53.8) / 6.2, 0.0, 0.5) * 0.15
-            spark_str = 0.55 * (1.0 - smoothstep(55.5, 59.5, t))
+            spark_pos = 1.0 - clamp((t - 51.0) / 8.0, 0.0, 0.5) * 0.18
+            spark_str = 0.60 * (1.0 - smoothstep(55.5, 59.5, t))
 
         self.string_prog["uSparkPos"].value = spark_pos
         self.string_prog["uSparkStrength"].value = spark_str
@@ -1759,7 +1958,7 @@ def main():
     gpu_renderer = RTX3050Renderer()
 
     if args.preview:
-        times = [1.5, 2.8, 14.2, 24.0, 33.2, 45.2, 48.8, 53.9, 57.2]
+        times = [1.5, 14.0, 26.0, 43.0, 44.3, 45.6, 47.6, 49.0, 50.65, 55.2, 58.2]
         for ts in times:
             f_idx = min(TOTAL_FRAMES - 1, int(round(ts * FPS)))
             rgb = gpu_renderer.render_frame(f_idx)

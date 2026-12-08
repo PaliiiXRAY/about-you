@@ -399,121 +399,122 @@ class PerfMonitor:
         )
 
 
-# --- Continuous 60s Camera Spline (0:00 -> 0:60, with 0:45-0:59 Red-Light Tracking Shot) ---
+# --- Continuous 60s Camera Spline (Uninterrupted Motion 0:00 -> 0:60, 0:45-0:59 Red-Light Tracking) ---
 CAM_POS_KEYS = [
     (0.0,  np.array([-11.55, 1.46,  4.75], dtype=np.float32)),  # Tight behind girl's shoulder/hair
     (4.5,  np.array([-10.05, 1.72,  6.55], dtype=np.float32)),  # Drone orbit sweeping around her side
-    (8.5,  np.array([ -7.50, 1.94, 10.20], dtype=np.float32)),  # Arcing past front-right into void
-    (15.0, np.array([ -5.10, 2.28, 18.00], dtype=np.float32)),  # Continuous rising pull-back
-    (24.0, np.array([ -2.35, 2.60, 27.60], dtype=np.float32)),  # High sweeping twilight pan
-    (34.0, np.array([  0.85, 2.22, 35.40], dtype=np.float32)),  # Evolving rightward drift & descent
-    (40.5, np.array([ -4.85, 1.90, 20.80], dtype=np.float32)),  # Swooping back inward toward girl
+    (8.5,  np.array([ -7.40, 1.98, 10.60], dtype=np.float32)),  # Arcing past front-right into void
+    (14.5, np.array([ -5.60, 2.75, 16.80], dtype=np.float32)),  # Active rising pull-back
+    (20.5, np.array([ -1.60, 3.25, 24.80], dtype=np.float32)),  # Sweeping high across cosmic black-hole gap
+    (27.0, np.array([  2.40, 2.65, 31.80], dtype=np.float32)),  # Banking gracefully across right side
+    (34.0, np.array([ -0.40, 2.25, 36.20], dtype=np.float32)),  # Gliding back leftward while pulling wide
+    (40.5, np.array([ -4.90, 1.90, 20.80], dtype=np.float32)),  # Swooping back inward toward girl
     (45.0, np.array([-10.65, 1.38,  4.65], dtype=np.float32)),  # Tight behind girl's shoulder for tracking shot
     (48.3, np.array([ -3.90, 1.52,  8.30], dtype=np.float32)),  # Following red spark across chasm center
     (51.6, np.array([  4.25, 1.68, 13.80], dtype=np.float32)),  # Approaching guy on right cliff
-    (54.5, np.array([  6.40, 1.94, 24.50], dtype=np.float32)),  # Sweeping outward past guy
-    (57.6, np.array([  0.00, 2.30, 53.80], dtype=np.float32)),  # Full wide reveal showing both silhouettes
-    (60.0, np.array([  0.00, 2.42, 57.20], dtype=np.float32)),  # Continuous gentle pull-out into fade
+    (54.6, np.array([  6.40, 1.96, 25.00], dtype=np.float32)),  # Sweeping outward past guy
+    (57.6, np.array([  0.00, 2.30, 53.60], dtype=np.float32)),  # Full wide reveal showing both silhouettes
+    (60.0, np.array([  0.00, 2.48, 57.60], dtype=np.float32)),  # Continuous gentle pull-out into fade
 ]
 
 CAM_LOOK_KEYS = [
     (0.0,  np.array([-8.92, 0.72, 0.15], dtype=np.float32)),
     (4.5,  np.array([-8.78, 0.66, 0.12], dtype=np.float32)),
-    (8.5,  np.array([-8.05, 0.56, 0.05], dtype=np.float32)),
-    (15.0, np.array([-4.95, 0.42, 0.00], dtype=np.float32)),
-    (24.0, np.array([-2.25, 0.28, 0.00], dtype=np.float32)),
-    (34.0, np.array([-0.45, 0.22, 0.00], dtype=np.float32)),
+    (8.5,  np.array([-7.85, 0.60, 0.05], dtype=np.float32)),
+    (14.5, np.array([-4.40, 0.85, 0.00], dtype=np.float32)),
+    (20.5, np.array([-1.40, 1.15, 0.00], dtype=np.float32)),
+    (27.0, np.array([ 0.80, 0.90, 0.00], dtype=np.float32)),
+    (34.0, np.array([-0.50, 0.55, 0.00], dtype=np.float32)),
     (40.5, np.array([-6.10, 0.48, 0.10], dtype=np.float32)),
     (45.0, np.array([-8.40, 0.65, 0.16], dtype=np.float32)),
     (48.3, np.array([-1.90, 0.40, 0.16], dtype=np.float32)),
     (51.6, np.array([ 5.60, 0.72, 0.16], dtype=np.float32)),
-    (54.5, np.array([ 3.10, 0.52, 0.16], dtype=np.float32)),
-    (57.6, np.array([ 0.00, 0.18, 0.00], dtype=np.float32)),
-    (60.0, np.array([ 0.00, 0.16, 0.00], dtype=np.float32)),
+    (54.6, np.array([ 3.10, 0.52, 0.16], dtype=np.float32)),
+    (57.6, np.array([ 0.00, 0.25, 0.00], dtype=np.float32)),
+    (60.0, np.array([ 0.00, 0.22, 0.00], dtype=np.float32)),
 ]
 
-# Glow / shadow styling presets so consecutive lines never share the same look
+# Cohesive Cosmic Halo / Shadow Style (consistent Interstellar palette across all lyrics)
 STYLE_PRESETS = {
-    "soft_rose_glow":        {"glow_col": (0.95, 0.50, 0.72), "glow_a": 0.42, "shadow": 0.55},
-    "crisp_editorial_shadow": {"glow_col": (0.12, 0.10, 0.22), "glow_a": 0.14, "shadow": 0.88},
-    "lavender_dream_halo":   {"glow_col": (0.70, 0.62, 1.00), "glow_a": 0.44, "shadow": 0.45},
-    "crimson_echo_tint":     {"glow_col": (0.98, 0.34, 0.46), "glow_a": 0.48, "shadow": 0.62},
-    "amber_dust_glow":       {"glow_col": (1.00, 0.80, 0.64), "glow_a": 0.38, "shadow": 0.50},
+    "cosmic_warm":   {"glow_col": (0.98, 0.66, 0.62), "glow_a": 0.34, "shadow": 0.68},
+    "cosmic_violet": {"glow_col": (0.76, 0.64, 0.98), "glow_a": 0.34, "shadow": 0.68},
 }
 
-# Lyric Cues synced to audio/reel_60s.wav — distinct zones, fonts, glows, and Alight Motion presets
+# Cohesive Two-Font Pairing: Plus Jakarta Sans (clean geometric sans) + Cormorant Garamond Italic (subtle italic serif)
 LYRIC_CUES = [
     {
         "start": 0.35, "end": 8.40, "in_d": 0.65, "out_d": 0.65,
-        "main": "I know a place...", "main_font": ("PlayfairDisplay.ttf", FONT_SERIF, 46, 400, 1),
-        "accent": "", "cx": 355.0, "cy": 385.0, "rot_deg": -1.6,
-        "motion": "zoom_punch_overshoot", "style": "soft_rose_glow",
+        "main": "I know a place...", "main_font": ("PlusJakartaSans.ttf", FONT_SANS, 34, 400, 2),
+        "accent": "", "cx": 330.0, "cy": 255.0, "rot_deg": -1.2,
+        "motion": "zoom_punch_overshoot", "style": "cosmic_warm",
     },
     {
         "start": 9.80, "end": 18.80, "in_d": 0.60, "out_d": 0.70,
-        "main": "It\u2019s somewhere I go when I need to", "main_font": ("Montserrat.ttf", FONT_SANS_LIGHT, 28, 300, 2),
-        "accent": "remember your face", "acc_font": ("CormorantGaramond-Italic.ttf", FONT_SERIF_ITALIC, 48, 400, 1),
+        "main": "It\u2019s somewhere I go when I need to", "main_font": ("PlusJakartaSans.ttf", FONT_SANS, 31, 400, 2),
+        "accent": "remember your face", "acc_font": ("CormorantGaramond-Italic.ttf", FONT_SERIF_ITALIC, 46, 500, 1),
         "acc_start": 14.3, "acc_d": 0.65, "acc_dy": 52.0,
-        "cx": 615.0, "cy": 1525.0, "rot_deg": 1.3,
-        "motion": "whip_right", "style": "crisp_editorial_shadow",
+        "cx": 615.0, "cy": 1525.0, "rot_deg": 1.0,
+        "motion": "whip_right", "style": "cosmic_violet",
     },
     {
         "start": 20.15, "end": 26.20, "in_d": 0.55, "out_d": 0.55,
-        "main": "And there was something \u2019bout you", "main_font": ("PlusJakartaSans.ttf", FONT_SANS, 32, 500, 1),
-        "accent": "that now I can\u2019t remember", "acc_font": ("PlayfairDisplay-Italic.ttf", FONT_SERIF_ITALIC, 42, 400, 1),
+        "main": "And there was something \u2019bout you", "main_font": ("PlusJakartaSans.ttf", FONT_SANS, 32, 400, 2),
+        "accent": "that now I can\u2019t remember", "acc_font": ("CormorantGaramond-Italic.ttf", FONT_SERIF_ITALIC, 44, 500, 1),
         "acc_start": 22.8, "acc_d": 0.55, "acc_dy": 52.0,
-        "cx": 595.0, "cy": 410.0, "rot_deg": -1.1,
-        "motion": "tracking_swell", "style": "lavender_dream_halo",
+        "cx": 595.0, "cy": 410.0, "rot_deg": -0.9,
+        "motion": "tracking_swell", "style": "cosmic_warm",
     },
     {
         "start": 26.40, "end": 31.65, "in_d": 0.48, "out_d": 0.50,
-        "main": "It\u2019s the same damn thing that made my heart", "main_font": ("PlayfairDisplay.ttf", FONT_SERIF, 32, 600, 1),
-        "accent": "SURRENDER", "acc_font": ("BebasNeue-Regular.ttf", FONT_SANS, 58, None, 6),
-        "acc_start": 28.9, "acc_d": 0.45, "acc_dy": 58.0,
-        "cx": 420.0, "cy": 1535.0, "rot_deg": 1.8,
-        "motion": "tilt_drop_pop", "style": "crimson_echo_tint",
+        "main": "It\u2019s the same damn thing that made my heart", "main_font": ("PlusJakartaSans.ttf", FONT_SANS, 30, 400, 2),
+        "accent": "surrender", "acc_font": ("CormorantGaramond-Italic.ttf", FONT_SERIF_ITALIC, 48, 600, 2),
+        "acc_start": 28.9, "acc_d": 0.48, "acc_dy": 54.0,
+        "cx": 420.0, "cy": 1535.0, "rot_deg": 1.2,
+        "motion": "tilt_drop_pop", "style": "cosmic_violet",
     },
     {
-        "start": 31.85, "end": 34.45, "in_d": 0.36, "out_d": 0.36,
-        "main": "AND I MISS YOU ON A TRAIN", "main_font": ("BebasNeue-Regular.ttf", FONT_SANS, 54, None, 5),
-        "accent": "", "cx": 410.0, "cy": 355.0, "rot_deg": -2.1,
-        "motion": "whip_left", "style": "crisp_editorial_shadow",
+        "start": 31.85, "end": 34.45, "in_d": 0.38, "out_d": 0.38,
+        "main": "And I miss you on a train", "main_font": ("PlusJakartaSans.ttf", FONT_SANS, 33, 400, 2),
+        "accent": "", "cx": 415.0, "cy": 360.0, "rot_deg": -1.4,
+        "motion": "whip_left", "style": "cosmic_warm",
     },
     {
         "start": 34.55, "end": 37.05, "in_d": 0.38, "out_d": 0.38,
-        "main": "I miss you in the morning", "main_font": ("CormorantGaramond-Italic.ttf", FONT_SERIF_ITALIC, 48, 500, 1),
-        "accent": "", "cx": 640.0, "cy": 1565.0, "rot_deg": 1.4,
-        "motion": "zoom_punch_overshoot", "style": "amber_dust_glow",
+        "main": "I miss you in the", "main_font": ("PlusJakartaSans.ttf", FONT_SANS, 32, 400, 2),
+        "accent": "morning", "acc_font": ("CormorantGaramond-Italic.ttf", FONT_SERIF_ITALIC, 46, 500, 2),
+        "acc_start": 35.1, "acc_d": 0.38, "acc_dy": 50.0,
+        "cx": 640.0, "cy": 1560.0, "rot_deg": 1.1,
+        "motion": "zoom_punch_overshoot", "style": "cosmic_warm",
     },
     {
         "start": 37.15, "end": 40.55, "in_d": 0.42, "out_d": 0.42,
-        "main": "I NEVER KNOW WHAT TO THINK ABOUT", "main_font": ("Montserrat.ttf", FONT_SANS_LIGHT, 27, 300, 4),
+        "main": "I never know what to think about", "main_font": ("PlusJakartaSans.ttf", FONT_SANS, 32, 400, 2),
         "accent": "", "cx": 540.0, "cy": 425.0, "rot_deg": 0.0,
-        "motion": "whip_right", "style": "lavender_dream_halo",
+        "motion": "whip_right", "style": "cosmic_violet",
     },
     {
         "start": 40.70, "end": 45.25, "in_d": 0.48, "out_d": 0.48,
-        "main": "I think about you", "main_font": ("PlayfairDisplay.ttf", FONT_SERIF, 45, 500, 1),
-        "accent": "DON\u2019T LET GO", "acc_font": ("PlusJakartaSans.ttf", FONT_SANS, 25, 700, 7),
-        "acc_start": 43.8, "acc_d": 0.42, "acc_dy": 52.0,
-        "cx": 425.0, "cy": 1545.0, "rot_deg": -1.4,
-        "motion": "tracking_swell", "style": "soft_rose_glow",
+        "main": "I think about you", "main_font": ("PlusJakartaSans.ttf", FONT_SANS, 34, 500, 2),
+        "accent": "don\u2019t let go", "acc_font": ("CormorantGaramond-Italic.ttf", FONT_SERIF_ITALIC, 42, 400, 2),
+        "acc_start": 43.8, "acc_d": 0.45, "acc_dy": 50.0,
+        "cx": 425.0, "cy": 1545.0, "rot_deg": -1.1,
+        "motion": "tracking_swell", "style": "cosmic_warm",
     },
     {
         "start": 45.40, "end": 50.45, "in_d": 0.46, "out_d": 0.48,
-        "main": "ABOUT YOU", "main_font": ("BebasNeue-Regular.ttf", FONT_SANS, 62, None, 8),
-        "accent": "don\u2019t let go", "acc_font": ("CormorantGaramond-Italic.ttf", FONT_SERIF_ITALIC, 38, 400, 2),
-        "acc_start": 48.7, "acc_d": 0.42, "acc_dy": 52.0,
-        "cx": 675.0, "cy": 365.0, "rot_deg": 1.9,
-        "motion": "tilt_drop_pop", "style": "crimson_echo_tint",
+        "main": "About you", "main_font": ("PlusJakartaSans.ttf", FONT_SANS, 35, 500, 3),
+        "accent": "don\u2019t let go", "acc_font": ("CormorantGaramond-Italic.ttf", FONT_SERIF_ITALIC, 42, 400, 2),
+        "acc_start": 48.7, "acc_d": 0.45, "acc_dy": 50.0,
+        "cx": 665.0, "cy": 255.0, "rot_deg": 1.3,
+        "motion": "tilt_drop_pop", "style": "cosmic_violet",
     },
     {
         "start": 50.65, "end": 58.65, "in_d": 0.55, "out_d": 1.10,
-        "main": "Do you think I have forgotten", "main_font": ("PlayfairDisplay.ttf", FONT_SERIF, 42, 400, 1),
-        "accent": "about you?", "acc_font": ("PlayfairDisplay-Italic.ttf", FONT_SERIF_ITALIC, 50, 500, 2),
-        "acc_start": 55.25, "acc_d": 0.60, "acc_dy": 56.0,
+        "main": "Do you think I have forgotten", "main_font": ("PlusJakartaSans.ttf", FONT_SANS, 34, 400, 2),
+        "accent": "about you?", "acc_font": ("CormorantGaramond-Italic.ttf", FONT_SERIF_ITALIC, 50, 500, 2),
+        "acc_start": 55.25, "acc_d": 0.60, "acc_dy": 54.0,
         "cx": 540.0, "cy": 1615.0, "rot_deg": 0.0,
-        "motion": "zoom_punch_overshoot", "style": "soft_rose_glow",
+        "motion": "zoom_punch_overshoot", "style": "cosmic_warm",
     },
 ]
 
@@ -970,75 +971,138 @@ class RTX3050Renderer:
             """,
         )
 
-        # 9. 3D Perspective Chasm Grid Lines Shader
-        self.grid_prog = self.ctx.program(
+        # 9. Interstellar / Gargantua Black-Hole Shader (Event Horizon, Photon Ring, Lensing Arches, Swirling Accretion Disk)
+        self.bh_prog = self.ctx.program(
+            vertex_shader="""
+            #version 330
+            in vec2 in_uv;
+            out vec2 vUv;
+            uniform mat4 uMVP;
+            uniform vec2 uSize;
+            void main() {
+                vUv = in_uv;
+                vec2 p = (in_uv - 0.5) * uSize;
+                gl_Position = uMVP * vec4(p, 0.0, 1.0);
+            }
+            """,
+            fragment_shader="""
+            #version 330
+            in vec2 vUv;
+            out vec4 fragColor;
+            uniform float uTime;
+            uniform float uAudioGlow;
+            uniform float uWarmth;
+
+            float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+            float noise(vec2 p) {
+                vec2 i = floor(p);
+                vec2 f = fract(p);
+                f = f * f * (3.0 - 2.0 * f);
+                return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                           mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+            }
+            float fbm(vec2 p) {
+                float v = 0.0;
+                float a = 0.5;
+                for (int i = 0; i < 4; i++) {
+                    v += a * noise(p);
+                    p *= 2.05;
+                    a *= 0.5;
+                }
+                return v;
+            }
+
+            void main() {
+                vec2 p = (vUv - 0.5) * 2.0;
+                float radialMask = smoothstep(1.0, 0.72, length(p));
+                if (radialMask <= 0.001) discard;
+
+                // Subtle tilt (-11 deg) matching cinematic Interstellar Gargantua angle
+                float ang = -0.19;
+                vec2 tp = vec2(p.x * cos(ang) - p.y * sin(ang), p.x * sin(ang) + p.y * cos(ang));
+
+                float r = length(tp);
+                float rEh = 0.195;
+
+                // Polar coordinates & swirling plasma time-lapse
+                float theta = atan(tp.y, tp.x);
+                float swirl = fbm(vec2(r * 13.0 - uTime * 0.22, theta * 3.0 + uTime * 0.35));
+                float fineSwirl = fbm(vec2(r * 26.0 - uTime * 0.40, theta * 6.0 - uTime * 0.25));
+
+                // 1. Gravitational Lensing Upper & Lower Bent Light Arches
+                float rLens = length(vec2(tp.x * 0.90, tp.y * 1.10));
+                float upperArch = exp(-pow((rLens - 0.238) / 0.055, 2.0)) * smoothstep(-0.04, 0.11, tp.y);
+                float lowerArch = exp(-pow((rLens - 0.228) / 0.045, 2.0)) * smoothstep(0.04, -0.11, tp.y) * 0.78;
+                float lensPlasma = (0.65 + 0.65 * swirl) * (upperArch + lowerArch);
+
+                // 2. Curved Outer Gravitational Light Bands (concentric warped Einstein halos)
+                float outerBand1 = exp(-pow((rLens - 0.36) / 0.045, 2.0)) * (0.4 + 0.6 * fineSwirl) * 0.42;
+                float outerBand2 = exp(-pow((rLens - 0.52) / 0.075, 2.0)) * (0.3 + 0.7 * swirl) * 0.24;
+
+                // 3. Horizontal Swirling Accretion Disk (crosses in front of shadow on lower half)
+                vec2 dCoord = vec2(tp.x, tp.y * 5.2);
+                float rDisk = length(dCoord);
+                float dAngle = atan(dCoord.y, dCoord.x) + 2.8 / (rDisk + 0.22) - uTime * 0.52;
+                float diskTex = fbm(vec2(rDisk * 14.0, dAngle * 2.5));
+                float diskRings = 0.55 + 0.45 * sin(rDisk * 38.0 - uTime * 1.5 + diskTex * 3.0);
+                float diskBand = exp(-pow((rDisk - 0.38) / 0.22, 2.0)) * smoothstep(0.92, 0.52, rDisk);
+                // Occlude back half of disk behind black hole shadow while keeping front arc visible
+                float frontMask = mix(smoothstep(rEh - 0.015, rEh + 0.035, r), 1.0, smoothstep(0.045, -0.025, tp.y));
+                float doppler = 1.0 - 0.26 * clamp(tp.x, -1.0, 1.0);
+                float diskIntensity = diskBand * diskRings * (0.55 + 0.75 * diskTex) * frontMask * doppler;
+
+                // 4. Razor-Fine Photon Ring (delicate Gargantua rim)
+                float photonRing = exp(-pow((r - (rEh + 0.005)) / 0.0038, 2.0)) * (0.68 + 0.25 * uAudioGlow);
+
+                // Color palette: warm amber-gold core -> dusty rose -> cosmic violet outer arcs
+                vec3 amberGold = vec3(1.42, 0.80, 0.42);
+                vec3 roseGold  = vec3(1.10, 0.46, 0.62);
+                vec3 violetArc = vec3(0.54, 0.34, 0.90);
+
+                vec3 plasmaCol = mix(violetArc, roseGold, smoothstep(0.25, 0.70, swirl + uWarmth * 0.2));
+                plasmaCol = mix(plasmaCol, amberGold, smoothstep(0.32, 0.88, diskIntensity + lensPlasma * 0.55));
+
+                vec3 lightCol = plasmaCol * (diskIntensity * 1.25 + lensPlasma * 0.92)
+                              + violetArc * (outerBand1 + outerBand2)
+                              + vec3(1.45, 0.96, 0.66) * photonRing;
+
+                // 5. Event Horizon Shadow Core (eclipses background stars & nebula)
+                float ehShadow = smoothstep(rEh + 0.009, rEh - 0.006, r);
+                // Keep front accretion disk glowing seamlessly across the lower shadow core
+                float frontDiskOverShadow = clamp(diskIntensity * smoothstep(0.035, -0.025, tp.y) * 1.25, 0.0, 1.0);
+                float shadowMask = ehShadow * (1.0 - frontDiskOverShadow);
+
+                vec3 finalCol = mix(lightCol, vec3(0.004, 0.004, 0.012), shadowMask);
+                float lightAlpha = clamp((diskIntensity + lensPlasma + photonRing + outerBand1 + outerBand2) * 0.95, 0.0, 1.0);
+                float alpha = clamp(max(shadowMask, lightAlpha), 0.0, 1.0) * radialMask;
+
+                fragColor = vec4(finalCol * (1.0 + uAudioGlow * 0.14), alpha);
+            }
+            """,
+        )
+
+        # 10. Warped Orbital Star-Trail Arcs (Time-Lapse Curved Streaks around Black Hole)
+        self.trail_prog = self.ctx.program(
             vertex_shader="""
             #version 330
             in vec3 in_pos;
-            in float in_center;
-            out vec3 vWorldPos;
-            out float vCenter;
+            in float in_alpha;
+            out float vAlpha;
             uniform mat4 uVP;
             void main() {
-                vCenter = in_center;
-                vWorldPos = in_pos;
+                vAlpha = in_alpha;
                 gl_Position = uVP * vec4(in_pos, 1.0);
             }
             """,
             fragment_shader="""
             #version 330
-            in vec3 vWorldPos;
-            in float vCenter;
+            in float vAlpha;
             out vec4 fragColor;
             uniform float uTime;
-            uniform float uPulse;
-            uniform float uVisibility;
+            uniform float uFade;
             void main() {
-                float distFade = smoothstep(-95.0, -14.0, vWorldPos.z) * smoothstep(38.0, 5.0, vWorldPos.z);
-                float pulseWave = 0.55 + 0.45 * sin(vWorldPos.z * 0.22 + uTime * 1.4);
-                vec3 lav = vec3(0.45, 0.36, 0.90);
-                vec3 rose = vec3(0.92, 0.44, 0.68);
-                vec3 col = mix(lav, rose, vCenter * 0.50 + uPulse * 0.30);
-                float alpha = distFade * (0.15 + 0.13 * pulseWave + uPulse * 0.14) * uVisibility;
-                fragColor = vec4(col, alpha);
-            }
-            """,
-        )
-
-        # 10. Dimensional Obstacle Shaders (Dark Obsidian Body + Crisp Lavender Wireframe Edges)
-        self.obs_solid_prog = self.ctx.program(
-            vertex_shader="""
-            #version 330
-            in vec3 in_pos;
-            uniform mat4 uMVP;
-            void main() {
-                gl_Position = uMVP * vec4(in_pos, 1.0);
-            }
-            """,
-            fragment_shader="""
-            #version 330
-            out vec4 fragColor;
-            uniform float uOpacity;
-            void main() {
-                fragColor = vec4(0.032, 0.025, 0.072, uOpacity);
-            }
-            """,
-        )
-        self.obs_edge_prog = self.ctx.program(
-            vertex_shader="""
-            #version 330
-            in vec3 in_pos;
-            uniform mat4 uMVP;
-            void main() {
-                gl_Position = uMVP * vec4(in_pos, 1.0);
-            }
-            """,
-            fragment_shader="""
-            #version 330
-            out vec4 fragColor;
-            uniform float uEdgeAlpha;
-            void main() {
-                fragColor = vec4(0.75, 0.64, 0.98, uEdgeAlpha);
+                vec3 col = mix(vec3(0.68, 0.62, 0.98), vec3(1.0, 0.78, 0.64), 0.45 + 0.45 * sin(uTime * 0.4));
+                fragColor = vec4(col, vAlpha * uFade);
             }
             """,
         )
@@ -1235,98 +1299,36 @@ class RTX3050Renderer:
             ],
         )
 
-        # 3D Perspective Chasm Grid (floor y=-11.5 + vertical walls x=+-8.62)
-        g_pos = []
-        g_ctr = []
-        for gx in range(-18, 19, 2):
-            g_pos.extend([[float(gx), -11.5, -95.0], [float(gx), -11.5, 36.0]])
-            cf = 1.0 - smoothstep(0.0, 12.0, abs(float(gx)))
-            g_ctr.extend([cf, cf])
-        for gz in range(-95, 37, 3):
-            g_pos.extend([[-18.0, -11.5, float(gz)], [18.0, -11.5, float(gz)]])
-            g_ctr.extend([0.45, 0.45])
-        for side in (-1.0, 1.0):
-            xw = side * 8.62
-            for gy_i in range(7):
-                gy = -11.5 + gy_i * 1.75
-                g_pos.extend([[xw, gy, -64.0], [xw, gy, 22.0]])
-                g_ctr.extend([0.8, 0.8])
-            for gz in range(-64, 23, 4):
-                g_pos.extend([[xw, -11.5, float(gz)], [xw, -1.0, float(gz)]])
-                g_ctr.extend([0.8, 0.8])
-        self.grid_vao = self.ctx.vertex_array(
-            self.grid_prog,
+        # Interstellar Black Hole Billboard VAO + Warped Orbital Star-Trail Arcs
+        self.bh_vao = self.ctx.simple_vertex_array(self.bh_prog, self.mist_vbo, "in_uv")
+
+        # 64 curved warped star-trail arcs orbiting the black hole at z = -66..-82
+        trng = np.random.default_rng(707)
+        t_pos = []
+        t_alp = []
+        for _ in range(64):
+            rad = float(14.0 + trng.random() * 34.0)
+            a0 = float(trng.random() * 6.283)
+            span = float(0.28 + trng.random() * 0.55)
+            z_arc = float(-64.0 - trng.random() * 18.0)
+            squash = float(0.78 + trng.random() * 0.25)
+            segs_arc = 22
+            for s_i in range(segs_arc):
+                u0 = s_i / segs_arc
+                u1 = (s_i + 1) / segs_arc
+                th0 = a0 + u0 * span
+                th1 = a0 + u1 * span
+                t_pos.append([math.cos(th0) * rad, 2.2 + math.sin(th0) * rad * squash, z_arc])
+                t_pos.append([math.cos(th1) * rad, 2.2 + math.sin(th1) * rad * squash, z_arc])
+                t_alp.append(math.sin(u0 * math.pi) * 0.20)
+                t_alp.append(math.sin(u1 * math.pi) * 0.20)
+        self.trail_vao = self.ctx.vertex_array(
+            self.trail_prog,
             [
-                (self.ctx.buffer(np.array(g_pos, dtype=np.float32).tobytes()), "3f", "in_pos"),
-                (self.ctx.buffer(np.array(g_ctr, dtype=np.float32).tobytes()), "1f", "in_center"),
+                (self.ctx.buffer(np.array(t_pos, dtype=np.float32).tobytes()), "3f", "in_pos"),
+                (self.ctx.buffer(np.array(t_alp, dtype=np.float32).tobytes()), "1f", "in_alpha"),
             ],
         )
-
-        # Floating Dimensional Obstacles (faceted blocks, tetrahedra, octahedra + wireframe edges)
-        def make_tetra(r):
-            v = np.array([
-                [1, 1, 1], [-1, -1, 1], [-1, 1, -1], [1, -1, -1]
-            ], dtype=np.float32) * (r / math.sqrt(3.0))
-            ti = np.array([0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2], dtype=np.uint32)
-            ei = np.array([0,1, 0,2, 0,3, 1,2, 1,3, 2,3], dtype=np.uint32)
-            return v, ti, ei
-
-        def make_octa(r):
-            v = np.array([
-                [1,0,0], [-1,0,0], [0,1,0], [0,-1,0], [0,0,1], [0,0,-1]
-            ], dtype=np.float32) * r
-            ti = np.array([
-                0,2,4, 4,2,1, 1,2,5, 5,2,0,
-                4,3,0, 1,3,4, 5,3,1, 0,3,5
-            ], dtype=np.uint32)
-            ei = np.array([0,2, 1,2, 4,2, 5,2, 0,3, 1,3, 4,3, 5,3, 0,4, 4,1, 1,5, 5,0], dtype=np.uint32)
-            return v, ti, ei
-
-        def make_slab(w, h, d):
-            v, ti = build_box(w, h, d)
-            cv = np.array([
-                [-w/2,-h/2,-d/2], [w/2,-h/2,-d/2], [w/2,h/2,-d/2], [-w/2,h/2,-d/2],
-                [-w/2,-h/2, d/2], [w/2,-h/2, d/2], [w/2,h/2, d/2], [-w/2,h/2, d/2],
-            ], dtype=np.float32)
-            ei = np.array([0,1, 1,2, 2,3, 3,0, 4,5, 5,6, 6,7, 7,4, 0,4, 1,5, 2,6, 3,7], dtype=np.uint32)
-            return v, ti, cv, ei
-
-        self.obstacles = []
-        orng = np.random.default_rng(909)
-        for idx_o in range(42):
-            ox = float((orng.random() - 0.5) * 14.2)
-            oy = float(-9.5 + orng.random() * 14.5)
-            oz = float(-44.0 + orng.random() * 62.0)
-            # Keep clear of the close-up shoulder orbit (z > 0.5 & x < -4) and central red-string tracking lane (|y - 0.5| < 1.3 & |z| < 4.5)
-            if oz > -1.0 and ox < -4.5:
-                oz -= 9.5
-            if abs(oy - 0.5) < 1.5 and abs(oz) < 5.0:
-                oy += 2.6 if oy >= 0.5 else -3.0
-
-            kind = idx_o % 3
-            if kind == 0:
-                sv, si, ev, ei = make_slab(float(0.7 + orng.random() * 1.4), float(0.16 + orng.random() * 0.34), float(0.5 + orng.random() * 1.0))
-                solid_vao = self.ctx.vertex_array(self.obs_solid_prog, [(self.ctx.buffer(sv.tobytes()), "3f", "in_pos")], self.ctx.buffer(si.tobytes()))
-                edge_vao = self.ctx.vertex_array(self.obs_edge_prog, [(self.ctx.buffer(ev.tobytes()), "3f", "in_pos")], self.ctx.buffer(ei.tobytes()))
-            elif kind == 1:
-                v, ti, ei = make_octa(float(0.32 + orng.random() * 0.55))
-                vbo = self.ctx.buffer(v.tobytes())
-                solid_vao = self.ctx.vertex_array(self.obs_solid_prog, [(vbo, "3f", "in_pos")], self.ctx.buffer(ti.tobytes()))
-                edge_vao = self.ctx.vertex_array(self.obs_edge_prog, [(vbo, "3f", "in_pos")], self.ctx.buffer(ei.tobytes()))
-            else:
-                v, ti, ei = make_tetra(float(0.36 + orng.random() * 0.52))
-                vbo = self.ctx.buffer(v.tobytes())
-                solid_vao = self.ctx.vertex_array(self.obs_solid_prog, [(vbo, "3f", "in_pos")], self.ctx.buffer(ti.tobytes()))
-                edge_vao = self.ctx.vertex_array(self.obs_edge_prog, [(vbo, "3f", "in_pos")], self.ctx.buffer(ei.tobytes()))
-
-            self.obstacles.append({
-                "solid_vao": solid_vao, "edge_vao": edge_vao,
-                "pos": (ox, oy, oz),
-                "rot_spd": (float((orng.random() - 0.5) * 0.28), float((orng.random() - 0.5) * 0.38), float((orng.random() - 0.5) * 0.22)),
-                "phase": float(orng.random() * 6.283),
-                "bob_amp": float(0.18 + orng.random() * 0.42),
-                "bob_freq": float(0.45 + orng.random() * 0.65),
-            })
 
         # Choreographed Diagonal Shooting Stars across the 60s timeline (own VAO bound to meteor_prog)
         self.meteor_vao = self.ctx.simple_vertex_array(self.meteor_prog, self.mist_vbo, "in_uv")
@@ -1369,13 +1371,13 @@ class RTX3050Renderer:
         )
 
     def _init_typography_textures(self):
-        title_f = resolve_font("PlayfairDisplay.ttf", FONT_SERIF, 40, 400)
-        sub_f = resolve_font("Montserrat.ttf", FONT_SANS_LIGHT, 15, 300)
+        title_f = resolve_font("PlusJakartaSans.ttf", FONT_SANS, 34, 500)
+        sub_f = resolve_font("CormorantGaramond-Italic.ttf", FONT_SERIF_ITALIC, 22, 400)
         self.title_main_tex = render_text_texture(
-            self.ctx, "ABOUT YOU", title_f, (255, 232, 242, 245), box_w=960, box_h=96, letter_spacing=18
+            self.ctx, "ABOUT YOU", title_f, (255, 236, 242, 245), box_w=960, box_h=96, letter_spacing=18
         )
         self.title_sub_tex = render_text_texture(
-            self.ctx, "THE UNFILLABLE GAP", sub_f, (210, 202, 246, 205), box_w=960, box_h=64, letter_spacing=8
+            self.ctx, "the unfillable gap", sub_f, (226, 210, 246, 215), box_w=960, box_h=64, letter_spacing=5
         )
 
         self.cue_textures = []
@@ -1572,53 +1574,31 @@ class RTX3050Renderer:
                 self.meteor_prog["uColor"].value = met["col"]
                 self.meteor_vao.render(moderngl.TRIANGLE_STRIP)
 
-        # 1d. 3D Perspective Chasm Floor & Wall Grid
+        # 1d. Warped Orbital Star-Trail Arcs + Interstellar Black-Hole Centerpiece
         self.ctx.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE)
-        self.grid_prog["uVP"].write(vp_bytes)
-        self.grid_prog["uTime"].value = t
-        self.grid_prog["uPulse"].value = aud["sub"] * 0.45 + aud["kick_imp"] * 0.35
-        self.grid_prog["uVisibility"].value = 0.32 + 0.68 * smoothstep(6.0, 32.0, t)
-        self.grid_vao.render(moderngl.LINES)
+        # Rotate star trails gently over time around the black hole axis
+        trail_rot = mat4_trs((0.0, 2.2, 0.0)) @ mat4_trs((0.0, 0.0, 0.0), (0.0, 0.0, t * 0.025)) @ mat4_trs((0.0, -2.2, 0.0))
+        self.trail_prog["uVP"].write((vp @ trail_rot).T.tobytes())
+        self.trail_prog["uTime"].value = t
+        self.trail_prog["uFade"].value = 0.55 + 0.45 * smoothstep(4.0, 24.0, t)
+        self.trail_vao.render(moderngl.LINES)
 
-        # 1e. Solid Black Shadow Silhouettes & Cliffs + Floating Dimensional Obstacles
+        self.ctx.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA)
+        bh_mvp = vp @ mat4_trs((0.0, 2.2, -58.0))
+        self.bh_prog["uMVP"].write(bh_mvp.T.tobytes())
+        self.bh_prog["uSize"].value = (82.0, 82.0)
+        self.bh_prog["uTime"].value = t
+        self.bh_prog["uAudioGlow"].value = aud["rms"] * 0.65 + aud["kick_imp"] * 0.35
+        self.bh_prog["uWarmth"].value = smoothstep(14.0, 52.0, t)
+        self.bh_vao.render(moderngl.TRIANGLE_STRIP)
+
+        # 1e. Solid Black Shadow Silhouettes & Cliffs
         self.ctx.disable(moderngl.BLEND)
         self.ctx.enable(moderngl.DEPTH_TEST)
         self.ctx.depth_mask = True
 
         self.sil_prog["uMVP"].write(vp_bytes)
         self.static_vao.render(moderngl.TRIANGLES)
-
-        # Floating Dimensional Obstacles (gradually increasing presence)
-        obs_presence = 0.40 + 0.60 * smoothstep(5.0, 34.0, t)
-        self.obs_solid_prog["uOpacity"].value = 1.0
-        for obs in self.obstacles:
-            ox, oy, oz = obs["pos"]
-            by = oy + math.sin(t * obs["bob_freq"] + obs["phase"]) * obs["bob_amp"] + aud["sub"] * 0.22
-            rx, ry, rz = (
-                obs["rot_spd"][0] * t + obs["phase"],
-                obs["rot_spd"][1] * t + obs["phase"],
-                obs["rot_spd"][2] * t,
-            )
-            om = mat4_trs((ox, by, oz), (rx, ry, rz))
-            omvp = (vp @ om).T.tobytes()
-            self.obs_solid_prog["uMVP"].write(omvp)
-            obs["solid_vao"].render(moderngl.TRIANGLES)
-
-        self.ctx.enable(moderngl.BLEND)
-        self.ctx.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA)
-        self.obs_edge_prog["uEdgeAlpha"].value = (0.34 + 0.24 * aud["mid"] + 0.16 * aud["kick_imp"]) * obs_presence
-        for obs in self.obstacles:
-            ox, oy, oz = obs["pos"]
-            by = oy + math.sin(t * obs["bob_freq"] + obs["phase"]) * obs["bob_amp"] + aud["sub"] * 0.22
-            rx, ry, rz = (
-                obs["rot_spd"][0] * t + obs["phase"],
-                obs["rot_spd"][1] * t + obs["phase"],
-                obs["rot_spd"][2] * t,
-            )
-            om = mat4_trs((ox, by, oz), (rx, ry, rz), (1.015, 1.015, 1.015))
-            self.obs_edge_prog["uMVP"].write((vp @ om).T.tobytes())
-            obs["edge_vao"].render(moderngl.LINES)
-        self.ctx.disable(moderngl.BLEND)
 
         # Girl torso + swaying hair strands
         torso_m = mat4_trs((-9.12, 0.0, 0.15)) @ mat4_trs((0.0, 0.25, 0.0), (0.0, 0.0, -0.12 + math.sin(t * 1.2) * 0.014))
